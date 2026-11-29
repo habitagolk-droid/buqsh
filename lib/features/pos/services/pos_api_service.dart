@@ -58,4 +58,55 @@ class PosApiService {
     }
     return response;
   }
+
+  Future<Response> createInvoice({
+    required String amount,
+    String currencyCode = 'YER',
+  }) async {
+    final body = {'amount': amount, 'currency_code': currencyCode};
+    Response response = await apiClient.postData(
+      '/api/v1/cashier/pos/invoices',
+      body,
+    );
+    if (response.statusCode == 404) {
+      response = await apiClient.postData('/cashier/pos/invoices', body);
+    }
+    return response;
+  }
+
+  Future<Response> lookupInvoice(String invoiceCode) async {
+    final body = {'invoice_code': invoiceCode};
+    Response response = await apiClient.postData(
+      '/api/v1/customer/pos/invoices/lookup',
+      body,
+    );
+    if (response.statusCode == 404) {
+      response = await apiClient.postData(
+        '/customer/pos/invoices/lookup',
+        body,
+      );
+    }
+    return response;
+  }
+
+  Future<Response> confirmInvoice({
+    required String invoiceCode,
+    required String idempotencyKey,
+  }) async {
+    final body = {'invoice_code': invoiceCode};
+    final headers = {'Idempotency-Key': idempotencyKey};
+    Response response = await apiClient.postData(
+      '/api/v1/customer/pos/invoices/confirm',
+      body,
+      headers: headers,
+    );
+    if (response.statusCode == 404) {
+      response = await apiClient.postData(
+        '/customer/pos/invoices/confirm',
+        body,
+        headers: headers,
+      );
+    }
+    return response;
+  }
 }

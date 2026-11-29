@@ -34,6 +34,7 @@ import 'package:six_cash/features/transaction_money/screens/withdraw_services_sc
 import 'package:six_cash/features/wallet/screens/wallet_transfer_screen.dart';
 import 'package:six_cash/features/wallet/screens/exchange_screen.dart';
 import 'package:six_cash/features/pos/screens/pos_payment_screen.dart';
+import 'package:six_cash/features/pos/screens/pos_invoice_pay_screen.dart';
 import 'package:six_cash/features/pos/screens/pos_receipt_screen.dart';
 import 'package:six_cash/features/pos/models/pos_purchase_result.dart';
 import 'package:six_cash/features/pos/screens/cashier_login_screen.dart';
@@ -100,6 +101,7 @@ class RouteHelper {
   static const String walletTransfer = '/wallet_transfer';
   static const String exchange = '/exchange';
   static const String posPayment = '/pos_payment';
+  static const String posInvoicePay = '/pos_invoice_pay';
   static const String posReceipt = '/pos_receipt';
   static const String cashierLogin = '/cashier_login';
   static const String cashierHome = '/cashier_home';
@@ -356,6 +358,7 @@ class RouteHelper {
     GetPage(name: walletTransfer, page: () => const WalletTransferScreen()),
     GetPage(name: exchange, page: () => const ExchangeScreen()),
     GetPage(name: posPayment, page: () => const PosPaymentScreen()),
+    GetPage(name: posInvoicePay, page: () => const PosInvoicePayScreen()),
     GetPage(
       name: posReceipt,
       page: () => PosReceiptScreen(result: Get.arguments as PosPurchaseResult),

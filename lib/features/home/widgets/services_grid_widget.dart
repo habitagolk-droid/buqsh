@@ -78,7 +78,7 @@ class ServicesGridWidget extends StatelessWidget {
       _ServiceItem(
         key: 'svc_pos',
         icon: Icons.point_of_sale_outlined,
-        onTap: () => Get.toNamed(RouteHelper.posPayment),
+        onTap: () => Get.toNamed(RouteHelper.posInvoicePay),
       ),
       // 6. svc_online
       _ServiceItem(
@@ -123,7 +123,7 @@ class ServicesGridWidget extends StatelessWidget {
       _ServiceItem(
         key: 'cashier_topup_payment',
         icon: Icons.payment_outlined,
-        onTap: () => Get.toNamed(RouteHelper.posPayment),
+        onTap: () => Get.toNamed(RouteHelper.cashierPosSale),
       ),
       _ServiceItem(
         key: 'cashier_reports',

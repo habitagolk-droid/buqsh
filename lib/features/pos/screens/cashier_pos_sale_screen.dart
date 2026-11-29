@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:six_cash/features/camera_verification/screens/camera_screen.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:six_cash/features/pos/auth/cashier_auth_controller.dart';
 import 'package:six_cash/features/pos/controllers/pos_controller.dart';
+import 'package:six_cash/features/pos/models/pos_invoice.dart';
+import 'package:six_cash/features/pos/services/pos_api_service.dart';
 import 'package:six_cash/helper/custom_snackbar_helper.dart';
-import 'package:six_cash/helper/route_helper.dart';
 import 'package:six_cash/util/dimensions.dart';
 import 'package:six_cash/util/styles.dart';
 
@@ -18,394 +19,167 @@ class CashierPosSaleScreen extends StatefulWidget {
 
 class _CashierPosSaleScreenState extends State<CashierPosSaleScreen> {
   final TextEditingController _amountController = TextEditingController();
-  final TextEditingController _customerCodeController = TextEditingController();
-  String _selectedCurrency = 'YER';
-  final List<String> _currencies = ['YER', 'SAR', 'USD'];
-  final List<double> _quickAmounts = [1000, 2000, 5000, 10000];
+  static const Color _primary = Color(0xFF004D40);
+  static const Color _accent = Color(0xFFD4E157);
+
+  @override
+  void initState() {
+    super.initState();
+    if (!Get.isRegistered<PosController>()) {
+      Get.put(PosController(posApiService: PosApiService(apiClient: Get.find())));
+    }
+  }
 
   @override
   void dispose() {
     _amountController.dispose();
-    _customerCodeController.dispose();
     super.dispose();
   }
 
-  Future<void> _scanCustomerQr() async {
-    try {
-      final result = await Get.to(
-        () => const CameraScreen(
-          fromEditProfile: false,
-          isBarCodeScan: true,
-          isHome: false,
-        ),
+  Future<void> _createInvoice() async {
+    final amount = _amountController.text.trim().replaceAll(',', '');
+    final created = await Get.find<PosController>().createInvoice(amount: amount);
+    if (!mounted) return;
+    if (created) {
+      showCustomSnackBarHelper('تم إنشاء فاتورة معلّقة. اطلب من العميل مراجعتها وتأكيدها.', isError: false);
+    } else {
+      showCustomSnackBarHelper(
+        Get.find<PosController>().invoiceErrorMessage ?? 'تعذر إنشاء الفاتورة',
+        isError: true,
       );
-      if (result != null && result is String && result.trim().isNotEmpty) {
-        setState(() {
-          _customerCodeController.text = result.trim();
-        });
-        showCustomSnackBarHelper('تم قراءة كود العميل بنجاح', isError: false);
-      }
-    } catch (_) {
-      showCustomSnackBarHelper('qr_code_scanner_not_working'.tr, isError: true);
     }
   }
 
-  Future<void> _submitPayment() async {
-    final amountText = _amountController.text.trim().replaceAll(',', '');
-    final amount = double.tryParse(amountText);
-    if (amount == null || amount <= 0) {
-      showCustomSnackBarHelper('enter_valid_amount'.tr.isNotEmpty ? 'enter_valid_amount'.tr : 'يرجى إدخال مبلغ صحيح', isError: true);
-      return;
-    }
-
-    final customerCode = _customerCodeController.text.trim();
-    if (customerCode.isEmpty) {
-      showCustomSnackBarHelper('يرجى مسح كود العميل QR أو إدخال رقمه', isError: true);
-      return;
-    }
-
-    final cashierCtrl = Get.find<CashierAuthController>();
-    final terminalNumber = cashierCtrl.sessionInfo?.terminalName ?? '';
-
-    final posCtrl = Get.find<PosController>();
-    if (posCtrl.terminal == null && terminalNumber.isNotEmpty) {
-      await posCtrl.lookupTerminal(terminalNumber);
-    }
-
-    final success = await posCtrl.purchase(
-      qrToken: customerCode,
-      terminalNumber: terminalNumber.isNotEmpty ? terminalNumber : null,
-      amount: amount,
-      currencyCode: _selectedCurrency,
-    );
-
-    if (success) {
-      if (posCtrl.lastResult != null) {
-        Get.offNamed(RouteHelper.posReceipt, arguments: posCtrl.lastResult);
-      } else {
-        showCustomSnackBarHelper('تمت عملية البيع بنجاح', isError: false);
-        Get.back();
-      }
-    } else {
-      showCustomSnackBarHelper(posCtrl.errorMessage ?? 'فشلت عملية البيع. يرجى المحاولة مجدداً', isError: true);
-    }
+  Future<void> _copyCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (mounted) showCustomSnackBarHelper('تم نسخ رمز الفاتورة', isError: false);
   }
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFF004D40);
-    const limeColor = Color(0xFFD4E157);
-    const bgColor = Color(0xFFF8F9FA);
-
+    final session = Get.find<CashierAuthController>().sessionInfo;
     return Scaffold(
-      backgroundColor: bgColor,
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: primaryColor,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_rounded, color: Colors.white),
-          onPressed: () => Get.back(),
-        ),
-        title: Text(
-          'إتمام عملية بيع جديدة (POS)',
-          style: rubikMedium.copyWith(
-            color: Colors.white,
-            fontSize: Dimensions.fontSizeLarge,
-          ),
-        ),
+        backgroundColor: _primary,
+        title: Text('إنشاء فاتورة POS', style: rubikMedium.copyWith(color: Colors.white)),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(Dimensions.paddingSizeDefault),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: GetBuilder<PosController>(
+        builder: (controller) => ListView(
+          padding: const EdgeInsets.all(Dimensions.paddingSizeDefault),
           children: [
-            // بطاقة بيانات النقطة
-            _buildTerminalHeader(primaryColor),
-            const SizedBox(height: Dimensions.paddingSizeDefault),
-
-            // بطاقة إدخال المبلغ
-            _buildAmountCard(primaryColor, limeColor),
-            const SizedBox(height: Dimensions.paddingSizeDefault),
-
-            // بطاقة مسح كود العميل
-            _buildCustomerCard(primaryColor, limeColor),
-            const SizedBox(height: Dimensions.paddingSizeExtraLarge),
-
-            // زر تأكيد العملية
-            _buildConfirmButton(primaryColor, limeColor),
+            _infoCard(
+              icon: Icons.storefront_rounded,
+              title: session?.merchantName ?? 'التاجر',
+              subtitle: '${session?.terminalName ?? 'نقطة البيع'} • ${session?.cashierName ?? 'الكاشير'}',
+            ),
+            const SizedBox(height: 16),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('المبلغ المطلوب', style: rubikSemiBold.copyWith(fontSize: Dimensions.fontSizeLarge)),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _amountController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}'))],
+                      decoration: InputDecoration(
+                        suffixText: 'YER',
+                        hintText: '0.00',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      style: rubikBold.copyWith(fontSize: 28, color: _primary),
+                    ),
+                    const SizedBox(height: 10),
+                    Text('العملة المتاحة لهذا التدفق حالياً: YER', style: rubikRegular.copyWith(color: Colors.grey[700])),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: controller.isLoading ? null : _createInvoice,
+                        icon: controller.isLoading
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.receipt_long_rounded),
+                        label: Text('إنشاء فاتورة معلّقة', style: rubikBold),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _accent,
+                          foregroundColor: _primary,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (controller.createdInvoice case final PosInvoice invoice) ...[
+              const SizedBox(height: 16),
+              _invoiceCard(invoice),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTerminalHeader(Color primaryColor) {
-    final cashierCtrl = Get.find<CashierAuthController>();
-    final terminalName = cashierCtrl.sessionInfo?.terminalName ?? 'جهاز نقطة البيع';
-    final merchantName = cashierCtrl.sessionInfo?.merchantName ?? 'بقش';
-    final cashierName = cashierCtrl.sessionInfo?.cashierName ?? 'كاشير';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: primaryColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.point_of_sale_rounded, color: primaryColor, size: 26),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  terminalName,
-                  style: rubikBold.copyWith(fontSize: Dimensions.fontSizeDefault, color: primaryColor),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '$merchantName • الكاشير: $cashierName',
-                  style: rubikRegular.copyWith(fontSize: Dimensions.fontSizeSmall, color: Colors.grey[600]),
-                ),
-              ],
-            ),
-          ),
-        ],
+  Widget _infoCard({required IconData icon, required String title, required String subtitle}) {
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ListTile(
+        leading: CircleAvatar(backgroundColor: _primary.withValues(alpha: 0.08), child: Icon(icon, color: _primary)),
+        title: Text(title, style: rubikBold.copyWith(color: _primary)),
+        subtitle: Text(subtitle, style: rubikRegular),
       ),
     );
   }
 
-  Widget _buildAmountCard(Color primaryColor, Color limeColor) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'المبلغ المطلوب',
-                style: rubikSemiBold.copyWith(fontSize: Dimensions.fontSizeDefault, color: Colors.black87),
+  Widget _invoiceCard(PosInvoice invoice) {
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const Icon(Icons.hourglass_top_rounded, color: Colors.orange),
+              const SizedBox(width: 8),
+              Text('بانتظار تأكيد العميل', style: rubikBold.copyWith(color: _primary)),
+            ]),
+            const SizedBox(height: 14),
+            Text('${invoice.amount} ${invoice.currencyCode}', style: rubikBold.copyWith(fontSize: 26, color: _primary)),
+            const SizedBox(height: 10),
+            Text('رمز الفاتورة', style: rubikRegular.copyWith(color: Colors.grey[700])),
+            const SizedBox(height: 6),
+            Center(child: QrImageView(data: invoice.invoiceCode, size: 170)),
+            const SizedBox(height: 8),
+            SelectableText(invoice.invoiceCode, style: rubikBold.copyWith(fontSize: 18, letterSpacing: 1.1)),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: () => _copyCode(invoice.invoiceCode),
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('نسخ الرمز'),
               ),
-              // اختيار العملة
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _selectedCurrency,
-                    items: _currencies.map((c) {
-                      return DropdownMenuItem(
-                        value: c,
-                        child: Text(
-                          c,
-                          style: rubikBold.copyWith(color: primaryColor, fontSize: Dimensions.fontSizeSmall),
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      if (val != null) setState(() => _selectedCurrency = val);
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
-            textAlign: TextAlign.center,
-            style: rubikBold.copyWith(fontSize: 32, color: primaryColor),
-            decoration: InputDecoration(
-              hintText: '0.00',
-              hintStyle: rubikBold.copyWith(fontSize: 32, color: Colors.grey[300]),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: Colors.grey[300]!),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: primaryColor, width: 2),
-              ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
-          ),
-          const SizedBox(height: 12),
-          // مبالغ سريعة
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _quickAmounts.map((amt) {
-              return ActionChip(
-                backgroundColor: primaryColor.withValues(alpha: 0.06),
-                label: Text(
-                  '+${amt.toInt()}',
-                  style: rubikMedium.copyWith(color: primaryColor, fontSize: Dimensions.fontSizeSmall),
-                ),
-                onPressed: () {
-                  final current = double.tryParse(_amountController.text.trim()) ?? 0;
-                  final next = current + amt;
-                  _amountController.text = next.toStringAsFixed(0);
-                },
-              );
-            }).toList(),
-          ),
-        ],
+            if (invoice.expiresAt != null) Text('تنتهي صلاحية الفاتورة: ${invoice.expiresAt}', style: rubikRegular.copyWith(fontSize: Dimensions.fontSizeSmall, color: Colors.grey[700])),
+            const SizedBox(height: 6),
+            Text('يعرض العميل الرمز في التطبيق، ثم يراجع اسم التاجر والمبلغ والعملة ويؤكد الدفع من حسابه.', style: rubikRegular.copyWith(color: Colors.grey[700])),
+          ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildCustomerCard(Color primaryColor, Color limeColor) {
-    final hasCode = _customerCodeController.text.trim().isNotEmpty;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'بيانات العميل (رمز QR أو الكود)',
-            style: rubikSemiBold.copyWith(fontSize: Dimensions.fontSizeDefault, color: Colors.black87),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _customerCodeController,
-                  decoration: InputDecoration(
-                    hintText: 'امسح كود العميل أو أدخل رمزه',
-                    hintStyle: rubikRegular.copyWith(fontSize: Dimensions.fontSizeSmall, color: Colors.grey[400]),
-                    prefixIcon: Icon(Icons.person_outline_rounded, color: primaryColor),
-                    suffixIcon: hasCode
-                        ? const Icon(Icons.check_circle_rounded, color: Colors.green)
-                        : null,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey[300]!),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: primaryColor),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              InkWell(
-                onTap: _scanCustomerQr,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: limeColor,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: limeColor.withValues(alpha: 0.4),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.qr_code_scanner_rounded,
-                    color: Color(0xFF004D40),
-                    size: 26,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildConfirmButton(Color primaryColor, Color limeColor) {
-    return GetBuilder<PosController>(
-      builder: (posCtrl) {
-        return ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: limeColor,
-            foregroundColor: const Color(0xFF004D40),
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            elevation: 2,
-          ),
-          onPressed: posCtrl.isLoading ? null : _submitPayment,
-          child: posCtrl.isLoading
-              ? const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: Color(0xFF004D40),
-                  ),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.check_circle_outline_rounded, size: 24, color: Color(0xFF004D40)),
-                    const SizedBox(width: 8),
-                    Text(
-                      'تأكيد واستلام الدفعة',
-                      style: rubikBold.copyWith(
-                        fontSize: Dimensions.fontSizeLarge,
-                        color: const Color(0xFF004D40),
-                      ),
-                    ),
-                  ],
-                ),
-        );
-      },
     );
   }
 }

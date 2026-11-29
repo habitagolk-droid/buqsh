@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
 import 'package:six_cash/features/auth/controllers/auth_controller.dart';
+import 'package:six_cash/features/pos/models/pos_invoice.dart';
 import 'package:six_cash/features/pos/models/pos_purchase_result.dart';
 import 'package:six_cash/features/pos/models/pos_terminal.dart';
 import 'package:six_cash/features/pos/services/pos_api_service.dart';
@@ -24,8 +25,19 @@ class PosController extends GetxController implements GetxService {
   PosPurchaseResult? _lastResult;
   PosPurchaseResult? get lastResult => _lastResult;
 
+  PosInvoice? _createdInvoice;
+  PosInvoice? get createdInvoice => _createdInvoice;
+
+  PosInvoice? _invoicePreview;
+  PosInvoice? get invoicePreview => _invoicePreview;
+
+  String? _invoiceErrorMessage;
+  String? get invoiceErrorMessage => _invoiceErrorMessage;
+
   String? _currentIdempotencyKey;
   String? get currentIdempotencyKey => _currentIdempotencyKey;
+
+  String? _invoiceConfirmIdempotencyKey;
 
   int _lookupGeneration = 0;
 
@@ -35,7 +47,11 @@ class PosController extends GetxController implements GetxService {
     _isLoading = false;
     _errorMessage = null;
     _lastResult = null;
+    _createdInvoice = null;
+    _invoicePreview = null;
+    _invoiceErrorMessage = null;
     _currentIdempotencyKey = null;
+    _invoiceConfirmIdempotencyKey = null;
     update();
   }
 
@@ -230,6 +246,152 @@ class PosController extends GetxController implements GetxService {
       update();
       return false;
     }
+  }
+
+  Future<bool> createInvoice({required String amount}) async {
+    final normalizedAmount = amount.trim().replaceAll(',', '');
+    if (!RegExp(r'^\d{1,16}(?:\.\d{1,4})?$').hasMatch(normalizedAmount) ||
+        (double.tryParse(normalizedAmount) ?? 0) <= 0) {
+      _invoiceErrorMessage = 'أدخل مبلغاً صحيحاً أكبر من صفر';
+      update();
+      return false;
+    }
+
+    _isLoading = true;
+    _invoiceErrorMessage = null;
+    _createdInvoice = null;
+    update();
+    try {
+      final response = await posApiService.createInvoice(
+        amount: normalizedAmount,
+        currencyCode: 'YER',
+      );
+      if (_isSuccessful(response.statusCode)) {
+        final data = _extractInvoiceData(response.body);
+        if (data == null) {
+          _invoiceErrorMessage = 'تعذر قراءة بيانات الفاتورة';
+          return false;
+        }
+        _createdInvoice = PosInvoice.fromJson(data);
+        return true;
+      }
+      _invoiceErrorMessage = _invoiceResponseMessage(response.body) ??
+          (response.statusCode == 401 ? 'يرجى تسجيل الدخول مجدداً' : 'تعذر إنشاء الفاتورة');
+      return false;
+    } catch (e) {
+      debugPrint('POS invoice creation failed: $e');
+      _invoiceErrorMessage = 'تعذر إنشاء الفاتورة. تحقق من الاتصال ثم أعد المحاولة.';
+      return false;
+    } finally {
+      _isLoading = false;
+      update();
+    }
+  }
+
+  Future<bool> lookupInvoice(String invoiceCode) async {
+    final code = invoiceCode.trim().toUpperCase();
+    if (code.isEmpty) {
+      _invoiceErrorMessage = 'أدخل رمز الفاتورة';
+      update();
+      return false;
+    }
+    _isLoading = true;
+    _invoiceErrorMessage = null;
+    _invoicePreview = null;
+    _invoiceConfirmIdempotencyKey = null;
+    update();
+    try {
+      final response = await posApiService.lookupInvoice(code);
+      if (_isSuccessful(response.statusCode)) {
+        final data = _extractInvoiceData(response.body);
+        if (data == null) {
+          _invoiceErrorMessage = 'تعذر قراءة بيانات الفاتورة';
+          return false;
+        }
+        _invoicePreview = PosInvoice.fromJson(data);
+        return true;
+      }
+      _invoiceErrorMessage = _invoiceResponseMessage(response.body) ??
+          (response.statusCode == 401 ? 'سجّل الدخول إلى حساب العميل أولاً' : 'الفاتورة غير موجودة');
+      return false;
+    } catch (e) {
+      debugPrint('POS invoice lookup failed: $e');
+      _invoiceErrorMessage = 'تعذر قراءة الفاتورة. تحقق من الاتصال.';
+      return false;
+    } finally {
+      _isLoading = false;
+      update();
+    }
+  }
+
+  Future<bool> confirmInvoice() async {
+    final invoice = _invoicePreview;
+    if (invoice == null || !invoice.isPending) {
+      _invoiceErrorMessage = 'الفاتورة غير قابلة للدفع';
+      update();
+      return false;
+    }
+
+    final isAuthenticated = await Get.find<AuthController>()
+        .authenticateSensitiveOperation();
+    if (!isAuthenticated) {
+      _invoiceErrorMessage = 'تم إلغاء المصادقة؛ لم يُرسل طلب الدفع';
+      update();
+      return false;
+    }
+
+    final idempotencyKey = _invoiceConfirmIdempotencyKey ?? const Uuid().v4();
+    _invoiceConfirmIdempotencyKey = idempotencyKey;
+    _isLoading = true;
+    _invoiceErrorMessage = null;
+    update();
+    try {
+      final response = await posApiService.confirmInvoice(
+        invoiceCode: invoice.invoiceCode,
+        idempotencyKey: idempotencyKey,
+      );
+      if (_isSuccessful(response.statusCode)) {
+        final data = _extractInvoiceData(response.body);
+        if (data == null) {
+          _invoiceErrorMessage = 'تمت الاستجابة دون تفاصيل الإيصال؛ أعد معاينة الفاتورة للتحقق';
+          return false;
+        }
+        _invoicePreview = PosInvoice.fromJson(data);
+        _invoiceConfirmIdempotencyKey = null;
+        if (Get.isRegistered<WalletController>()) {
+          await Get.find<WalletController>().getWallets(reload: true);
+        }
+        return true;
+      }
+      _invoiceErrorMessage = _invoiceResponseMessage(response.body) ??
+          (response.statusCode == 401 ? 'سجّل الدخول إلى حساب العميل أولاً' : 'تعذر إتمام الدفع');
+      return false;
+    } catch (e) {
+      debugPrint('POS invoice confirmation failed: $e');
+      _invoiceErrorMessage = 'تعذر التحقق من نتيجة الدفع. أعد معاينة الفاتورة قبل المحاولة مجدداً.';
+      return false;
+    } finally {
+      _isLoading = false;
+      update();
+    }
+  }
+
+  Map<String, dynamic>? _extractInvoiceData(dynamic body) {
+    if (body is! Map) return null;
+    final root = Map<String, dynamic>.from(body);
+    final data = root['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return root.containsKey('invoice_number') || root.containsKey('invoice_code')
+        ? root
+        : null;
+  }
+
+  String? _invoiceResponseMessage(dynamic body) {
+    if (body is Map && body['message'] != null) {
+      return body['message'].toString();
+    }
+    return null;
   }
 
   bool _isSuccessful(int? statusCode) =>
