@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:six_cash/features/auth/controllers/auth_controller.dart';
 import 'package:six_cash/features/pos/auth/cashier_auth_controller.dart';
 import 'package:six_cash/helper/route_helper.dart';
+import 'package:six_cash/services/token_storage.dart';
 
 class CashierLoginScreen extends StatefulWidget {
   const CashierLoginScreen({super.key});
@@ -21,8 +22,14 @@ class _CashierLoginScreenState extends State<CashierLoginScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) {
-        await Get.find<CashierAuthController>().authRepo.clearCustomerSession();
-        Get.find<CashierAuthController>().restoreSession();
+        final controller = Get.find<CashierAuthController>();
+        final activeRole = await TokenStorage.getActiveRole();
+        await controller.authRepo.clearCustomerSession();
+        if (activeRole == UserRole.cashier) {
+          await controller.restoreSession();
+        } else {
+          controller.deactivateSession();
+        }
       }
     });
   }
@@ -139,8 +146,8 @@ class _CashierLoginScreenState extends State<CashierLoginScreen> {
     await controller.login(username: username, password: password);
   }
 
-  void _openCustomerLogin() {
-    Get.find<CashierAuthController>().deactivateSession();
+  Future<void> _openCustomerLogin() async {
+    await Get.find<CashierAuthController>().clearSessionForRoleSwitch();
     final customer = Get.find<AuthController>().getUserData();
     Get.offAllNamed(
       RouteHelper.getLoginRoute(

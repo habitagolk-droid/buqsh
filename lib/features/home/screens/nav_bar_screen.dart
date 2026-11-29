@@ -15,6 +15,7 @@ import 'package:six_cash/helper/dialog_helper.dart';
 import 'package:six_cash/helper/route_helper.dart';
 import 'package:six_cash/util/dimensions.dart';
 import 'package:six_cash/util/styles.dart';
+import 'package:six_cash/services/token_storage.dart';
 
 class NavBarScreen extends StatefulWidget {
   const NavBarScreen({Key? key}) : super(key: key);
@@ -25,32 +26,72 @@ class NavBarScreen extends StatefulWidget {
 
 class _NavBarScreenState extends State<NavBarScreen> {
   final PageStorageBucket bucket = PageStorageBucket();
+  bool _activeRoleResolved = false;
+  bool _isActiveCashierRole = false;
 
   @override
   void initState() {
     super.initState();
     Get.find<MenuItemController>().selectHomePage(isUpdate: false);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final cashierController = Get.find<CashierAuthController>();
-      if (!cashierController.isSessionReady) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resolveActiveRole());
+  }
+
+  Future<void> _resolveActiveRole() async {
+    final cashierController = Get.find<CashierAuthController>();
+    try {
+      final activeRole = await TokenStorage.getActiveRole();
+      final isActiveCashierRole = activeRole == UserRole.cashier;
+
+      if (isActiveCashierRole) {
         await cashierController.restoreSession();
+        if (!mounted) return;
+        if (!cashierController.isSessionReady) {
+          Get.offAllNamed(RouteHelper.cashierLogin);
+          return;
+        }
+      } else {
+        final storedCashierToken = await cashierController.authRepo.getToken();
+        if (storedCashierToken != null && storedCashierToken.trim().isNotEmpty) {
+          await cashierController.clearSessionForRoleSwitch(
+            preserveApiClient: true,
+          );
+        } else {
+          cashierController.deactivateSession();
+        }
       }
+
       if (!mounted) return;
-      if (!cashierController.isSessionReady &&
-          Get.isRegistered<AuthController>()) {
+      setState(() {
+        _isActiveCashierRole = isActiveCashierRole;
+        _activeRoleResolved = true;
+      });
+      if (!isActiveCashierRole && Get.isRegistered<AuthController>()) {
         Get.find<AuthController>().checkBiometricWithPin();
       }
-    });
+    } catch (_) {
+      cashierController.deactivateSession();
+      if (!mounted) return;
+      setState(() {
+        _isActiveCashierRole = false;
+        _activeRoleResolved = true;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_activeRoleResolved) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
     return PopScope(
       canPop: Navigator.canPop(context),
       onPopInvoked: (_) => _onWillPop(context),
       child: GetBuilder<CashierAuthController>(
         builder: (cashierController) {
-          final isCashier = cashierController.isSessionReady;
+          final isCashier =
+              _isActiveCashierRole && cashierController.isSessionReady;
           return GetBuilder<MenuItemController>(
             builder: (menuController) {
               return Scaffold(

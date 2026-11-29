@@ -8,6 +8,7 @@ import 'package:six_cash/features/pos/auth/cashier_session_info.dart';
 import 'package:six_cash/features/pos/screens/cashier_home_screen.dart';
 import 'package:six_cash/helper/route_helper.dart';
 import 'package:six_cash/services/fcm_service.dart';
+import 'package:six_cash/services/token_storage.dart' show TokenStorage;
 
 class CashierAuthController extends GetxController {
   final CashierAuthRepo authRepo;
@@ -42,6 +43,7 @@ class CashierAuthController extends GetxController {
 
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
+  int _sessionGeneration = 0;
 
   Future<bool> login({
     required String username,
@@ -105,37 +107,54 @@ class CashierAuthController extends GetxController {
     }
   }
 
-  Future<void> restoreSession() {
-    if (_isSessionReady || _isLoading) return Future<void>.value();
-    return _restoreSessionFuture ??= _restoreStoredSession();
+  Future<void> restoreSession() async {
+    final generation = _sessionGeneration;
+    UserRole? activeRole;
+    try {
+      activeRole = await TokenStorage.getActiveRole();
+    } catch (_) {
+      deactivateSession();
+      return;
+    }
+    if (generation != _sessionGeneration) return;
+    if (activeRole != UserRole.cashier) {
+      deactivateSession();
+      return;
+    }
+    if (_isSessionReady || _isLoading) return;
+    await (_restoreSessionFuture ??= _restoreStoredSession());
   }
 
   Future<void> _restoreStoredSession() async {
+    final generation = _sessionGeneration;
     _isLoading = true;
     _errorMessage = null;
     update();
 
     try {
       final token = await authRepo.getToken();
+      if (generation != _sessionGeneration) return;
       if (token == null || token.trim().isEmpty) {
         return;
       }
-
-      authRepo.updateApiClient(token);
 
       if (!await _loadSessionInfo(token)) {
         _errorMessage = _sessionInfoError;
         return;
       }
+      if (generation != _sessionGeneration) return;
 
+      authRepo.updateApiClient(token);
       _isSessionReady = true;
       Get.offAll(const CashierHomeScreen());
     } on PlatformException {
       _errorMessage = 'cashier_info_failed'.tr;
     } finally {
-      _isLoading = false;
-      update();
-      _restoreSessionFuture = null;
+      if (generation == _sessionGeneration) {
+        _isLoading = false;
+        update();
+        _restoreSessionFuture = null;
+      }
     }
   }
 
@@ -289,22 +308,34 @@ class CashierAuthController extends GetxController {
   }
 
   void deactivateSession() {
-    _isSessionReady = false;
-    _sessionInfo = null;
-    _sessionInfoError = null;
+    _sessionGeneration++;
+    _resetSessionState();
     update();
   }
 
-  Future<void> logout() async {
-    await authRepo.removeToken();
+  Future<void> clearSessionForRoleSwitch({bool preserveApiClient = false}) async {
+    _sessionGeneration++;
+    await authRepo.removeToken(preserveApiClient: preserveApiClient);
+    _resetSessionState();
+    update();
+  }
+
+  void _resetSessionState() {
+    _isLoading = false;
     _isSessionReady = false;
-    _errorMessage = null;
+    _isSessionInfoLoading = false;
     _sessionInfo = null;
     _sessionInfoError = null;
     _currentShift = null;
+    _isShiftLoading = false;
     _shiftError = null;
+    _errorMessage = null;
+    _restoreSessionFuture = null;
+  }
+
+  Future<void> logout() async {
+    await clearSessionForRoleSwitch();
     Get.offAllNamed(RouteHelper.cashierLogin);
-    update();
   }
 
   String? _responseMessage(Response response) {

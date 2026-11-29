@@ -12,6 +12,7 @@ import 'package:six_cash/features/setting/controllers/profile_screen_controller.
 import 'package:six_cash/features/camera_verification/controllers/camera_screen_controller.dart';
 import 'package:six_cash/features/splash/controllers/splash_controller.dart';
 import 'package:six_cash/features/verification/controllers/verification_controller.dart';
+import 'package:six_cash/features/pos/auth/cashier_auth_controller.dart';
 import 'package:six_cash/data/api/api_checker.dart';
 import 'package:six_cash/data/api/api_client.dart';
 import 'package:six_cash/common/models/signup_body_model.dart';
@@ -414,6 +415,10 @@ class AuthController extends GetxController implements GetxService {
           : null;
       final isMerchant = user is Map && user['is_merchant'] == true;
       final role = isMerchant ? UserRole.merchant : UserRole.customer;
+
+      if (Get.isRegistered<CashierAuthController>()) {
+        await Get.find<CashierAuthController>().clearSessionForRoleSwitch();
+      }
 
       // Detach any previous account from this device before assigning its token.
       await FcmService.clearForRole(

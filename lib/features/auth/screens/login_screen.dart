@@ -9,6 +9,7 @@ import 'package:six_cash/features/setting/controllers/profile_screen_controller.
 import 'package:six_cash/features/auth/domain/models/user_short_data_model.dart';
 import 'package:six_cash/features/pos/auth/cashier_auth_controller.dart';
 import 'package:six_cash/helper/route_helper.dart';
+import 'package:six_cash/services/token_storage.dart';
 import 'package:six_cash/util/app_constants.dart';
 import 'package:six_cash/util/color_resources.dart';
 import 'package:six_cash/util/dimensions.dart';
@@ -114,7 +115,18 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
 
     // Restore cashier session if switching into cashier mode
     if (cashier && Get.isRegistered<CashierAuthController>()) {
-      Get.find<CashierAuthController>().restoreSession();
+      _restoreCashierSessionForActiveRole();
+    }
+  }
+
+  Future<void> _restoreCashierSessionForActiveRole() async {
+    final controller = Get.find<CashierAuthController>();
+    final activeRole = await TokenStorage.getActiveRole();
+    if (!mounted || !_isCashierMode) return;
+    if (activeRole == UserRole.cashier) {
+      await controller.restoreSession();
+    } else {
+      controller.deactivateSession();
     }
   }
 

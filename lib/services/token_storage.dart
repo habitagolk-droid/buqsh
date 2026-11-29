@@ -42,8 +42,9 @@ class TokenStorage {
     final activeRole = prefs.getString('active_role');
     if (activeRole != null) {
       for (final role in UserRole.values) {
-        if (role.name == activeRole && await getAuthToken(role) != null) {
-          return role;
+        if (role.name == activeRole) {
+          final token = await getAuthToken(role);
+          return token != null && token.isNotEmpty ? role : null;
         }
       }
     }

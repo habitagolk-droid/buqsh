@@ -236,7 +236,7 @@ class CashierAuthRepo {
     );
   }
 
-  Future<void> removeToken() async {
+  Future<void> removeToken({bool preserveApiClient = false}) async {
     await FcmService.clearForRole(
       UserRole.cashier,
       authToken: await getToken() ?? await TokenStorage.getAuthToken(UserRole.cashier),
@@ -246,8 +246,10 @@ class CashierAuthRepo {
     if (prefs.getString(AppConstants.activeRoleKey) == UserRole.cashier.name) {
       await prefs.remove(AppConstants.activeRoleKey);
     }
-    apiClient.token = null;
-    apiClient.updateHeader('');
+    if (!preserveApiClient) {
+      apiClient.token = null;
+      apiClient.updateHeader('');
+    }
     await _secureStorage.delete(
       key: 'cashier_session_info_json',
       aOptions: _androidOptions(),
