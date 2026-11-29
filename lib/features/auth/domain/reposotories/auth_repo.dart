@@ -96,7 +96,7 @@ class AuthRepo extends GetxService{
       await sharedPreferences.remove(AppConstants.activeRoleKey);
       await sharedPreferences.remove(AppConstants.token);
       await apiClient.setOfflineSession(false);
-      await apiClient.clearAuthToken();
+      apiClient.clearAuthToken();
       await deleteSecureData(AppConstants.offlineLoginPin);
       await sharedPreferences.remove(AppConstants.offlineLoginVerifiedAt);
       await sharedPreferences.remove(AppConstants.offlineLoginAttempts);
@@ -111,7 +111,7 @@ class AuthRepo extends GetxService{
     await sharedPreferences.remove(AppConstants.activeRoleKey);
     await sharedPreferences.remove(AppConstants.userData);
     await apiClient.setOfflineSession(false);
-    await apiClient.clearAuthToken();
+    apiClient.clearAuthToken();
     await deleteSecureData(AppConstants.offlineLoginPin);
     await sharedPreferences.remove(AppConstants.offlineLoginVerifiedAt);
     await sharedPreferences.remove(AppConstants.offlineLoginAttempts);
