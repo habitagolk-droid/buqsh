@@ -36,6 +36,7 @@ class TransactionBalanceInputScreen extends StatefulWidget {
 }
 
 class _TransactionBalanceInputScreenState extends State<TransactionBalanceInputScreen> {
+  final SplashController splashController = Get.find<SplashController>();
   final TextEditingController _inputAmountController = TextEditingController();
   String? _selectedMethodId;
   List<MethodField>? _fieldList;
