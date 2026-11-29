@@ -31,6 +31,7 @@ class AuthRepo extends GetxService{
      return await apiClient.postData(
        AppConstants.customerLoginUri,
        {"phone": phone, "password": password, "dial_country_code": dialCode},
+       sensitive: true,
      );
    }
    Future<Response> deleteUser() async {
@@ -89,14 +90,35 @@ class AuthRepo extends GetxService{
          ? UserRole.merchant
          : UserRole.customer;
      await FcmService.clearForRole(role, authToken: await TokenStorage.getAuthToken(role));
-     final response = await apiClient.postData(AppConstants.customerLogoutUri,{});
-     if (response.statusCode == 200) {
-       await TokenStorage.clearRole(role);
-       await sharedPreferences.remove(AppConstants.activeRoleKey);
-     }
-     return response;
-   }
-   Future<Response> updateProfile(Map<String,String> profileInfo, List<MultipartBody> multipartBody) async {
+    final response = await apiClient.postData(AppConstants.customerLogoutUri,{});
+    if (response.statusCode == 200) {
+      await TokenStorage.clearRole(role);
+      await sharedPreferences.remove(AppConstants.activeRoleKey);
+      await sharedPreferences.remove(AppConstants.token);
+      await apiClient.setOfflineSession(false);
+      await apiClient.clearAuthToken();
+      await deleteSecureData(AppConstants.offlineLoginPin);
+      await sharedPreferences.remove(AppConstants.offlineLoginVerifiedAt);
+      await sharedPreferences.remove(AppConstants.offlineLoginAttempts);
+      await sharedPreferences.remove(AppConstants.offlineLoginLockedUntil);
+    }
+    return response;
+  }
+
+  Future<void> logoutOffline() async {
+    await TokenStorage.clearRole(UserRole.customer);
+    await sharedPreferences.remove(AppConstants.token);
+    await sharedPreferences.remove(AppConstants.activeRoleKey);
+    await sharedPreferences.remove(AppConstants.userData);
+    await apiClient.setOfflineSession(false);
+    await apiClient.clearAuthToken();
+    await deleteSecureData(AppConstants.offlineLoginPin);
+    await sharedPreferences.remove(AppConstants.offlineLoginVerifiedAt);
+    await sharedPreferences.remove(AppConstants.offlineLoginAttempts);
+    await sharedPreferences.remove(AppConstants.offlineLoginLockedUntil);
+  }
+
+  Future<Response> updateProfile(Map<String,String> profileInfo, List<MultipartBody> multipartBody) async {
      return await apiClient.postMultipartData(AppConstants.customerUpdateProfile, profileInfo, multipartBody);
    }
    Future<Response>  pinVerifyApi({required String pin}) async {

@@ -76,6 +76,34 @@ class ApiClient extends GetxService {
         : 'Bearer $normalizedToken';
   }
 
+  bool get isOfflineSession =>
+      sharedPreferences.getBool(AppConstants.offlineSession) ?? false;
+
+  Future<void> setOfflineSession(bool enabled) async {
+    await sharedPreferences.setBool(AppConstants.offlineSession, enabled);
+  }
+
+  Future<bool> isApiServerReachable() async {
+    try {
+      await http
+          .head(Uri.parse(appBaseUrl))
+          .timeout(const Duration(seconds: 4));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void clearAuthToken() {
+    token = null;
+    _mainHeaders?['Authorization'] = '';
+  }
+
+  Response _offlineSessionResponse() => Response(
+    statusCode: 423,
+    statusText: 'offline_session_read_only'.tr,
+  );
+
   Map<String, String> _requestHeaders([Map<String, String>? headers]) {
     final requestHeaders = Map<String, String>.from(_mainHeaders ?? {});
     if (headers != null) {
@@ -113,6 +141,7 @@ class ApiClient extends GetxService {
     Map<String, String>? headers,
     bool sensitive = false,
   }) async {
+    if (isOfflineSession) return _offlineSessionResponse();
     if (await ApiChecker.isVpnActive()) {
       return const Response(statusCode: -1, statusText: 'you are using vpn');
     }
@@ -150,6 +179,7 @@ class ApiClient extends GetxService {
     List<MultipartBody>? multipartBody, {
     Map<String, String>? headers,
   }) async {
+    if (isOfflineSession) return _offlineSessionResponse();
     if (await ApiChecker.isVpnActive()) {
       return const Response(statusCode: -1, statusText: 'you are using vpn');
     }
@@ -215,6 +245,7 @@ class ApiClient extends GetxService {
     Function(dynamic)? decoder,
     Function(double)? uploadProgress,
   }) async {
+    if (isOfflineSession) return _offlineSessionResponse();
     if (await ApiChecker.isVpnActive()) {
       return const Response(statusCode: -1, statusText: 'you are using vpn');
     }
@@ -249,6 +280,7 @@ class ApiClient extends GetxService {
     List<MultipartBody> multipartBody, {
     Map<String, String>? headers,
   }) async {
+    if (isOfflineSession) return _offlineSessionResponse();
     if (await ApiChecker.isVpnActive()) {
       return const Response(statusCode: -1, statusText: 'you are using vpn');
     }
@@ -307,6 +339,7 @@ class ApiClient extends GetxService {
     String uri, {
     Map<String, String>? headers,
   }) async {
+    if (isOfflineSession) return _offlineSessionResponse();
     if (await ApiChecker.isVpnActive()) {
       return const Response(statusCode: -1, statusText: 'you are using vpn');
     }

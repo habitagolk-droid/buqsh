@@ -57,6 +57,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
 
   /// false = customer, true = cashier
   bool _isCashierMode = false;
+  bool _offlineLoginSelected = false;
 
   void setCountryCode(String code) {
     _countryCode = code;
@@ -71,9 +72,9 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    userData = Get.find<AuthController>().getUserData();
-    if (widget.phoneNumber != userData?.phone) {
-      Get.find<AuthController>().removeUserData();
+    final authController = Get.find<AuthController>();
+    userData = authController.getUserData();
+    if (widget.phoneNumber != null && widget.phoneNumber != userData?.phone) {
       userData = null;
     }
 
@@ -81,8 +82,11 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       Get.find<AuthController>().authenticateWithBiometric(true, null, fromUserInteraction: false);
     }
 
-    setInitialCountryCode(widget.countryCode);
-    phoneController.text = widget.phoneNumber!;
+    setInitialCountryCode(
+      widget.countryCode ?? authController.getUserData()?.countryCode,
+    );
+    phoneController.text =
+        widget.phoneNumber ?? authController.getUserData()?.phone ?? '';
   }
 
   @override
@@ -513,10 +517,10 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                     ),
                     border: InputBorder.none,
                     prefixIconConstraints: const BoxConstraints(
-                      minWidth: 74,
-                    ),
-                    prefixIcon: CustomCountryCodeWidget(
-                      initSelect: widget.countryCode,
+                    minWidth: 74,
+                  ),
+                  prefixIcon: CustomCountryCodeWidget(
+                      initSelect: _countryCode,
                       onChanged: (countryCode) => setCountryCode(
                         countryCode.dialCode!,
                       ),
@@ -546,6 +550,23 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
           prefixIcon: Icons.lock_outline,
           textInputAction: TextInputAction.done,
           textAlign: TextAlign.start,
+        ),
+        CheckboxListTile(
+          value: _offlineLoginSelected,
+          onChanged: (value) =>
+              setState(() => _offlineLoginSelected = value ?? false),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          activeColor: ColorResources.getPrimaryColor(),
+          title: Text('offline_login'.tr, style: rubikMedium),
+          subtitle: Text(
+            'offline_login_hint'.tr,
+            style: rubikRegular.copyWith(
+              color: ColorResources.getGreyColor(),
+              fontSize: 11,
+            ),
+          ),
+          dense: true,
         ),
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -887,24 +908,32 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       showCustomSnackBarHelper('pin_should_be_4_digit'.tr, isError: true);
     } else {
       try {
-        await Get.find<AuthController>().setUserData(
-          UserShortDataModel(phone: phone, countryCode: _countryCode),
-        );
+        final authController = Get.find<AuthController>();
+        if (_offlineLoginSelected) {
+          await authController.loginOffline(
+            code: code,
+            phone: phone,
+            pin: password,
+          );
+          return;
+        }
 
-        Get.find<AuthController>()
-            .login(code: code!, phone: phone, password: password)
-            .then((value) async {
-              if (value.isOk) {
-                try {
-                  await Get.find<AuthController>().authRepo.writeSecureData(AppConstants.biometricPin, password);
-                  await Get.find<ProfileController>().getProfileData(
-                    reload: true,
-                  );
-                } catch (e) {
-                  debugPrint('Profile fetch error after login: $e');
-                }
-              }
-            });
+        final response = await authController.login(
+          code: code,
+          phone: phone,
+          password: password,
+        );
+        if (response.isOk) {
+          try {
+            await authController.authRepo.writeSecureData(
+              AppConstants.biometricPin,
+              password,
+            );
+            await Get.find<ProfileController>().getProfileData(reload: true);
+          } catch (e) {
+            debugPrint('Profile fetch error after login: $e');
+          }
+        }
       } catch (e) {
         showCustomSnackBarHelper(
           'please_input_your_valid_number'.tr,

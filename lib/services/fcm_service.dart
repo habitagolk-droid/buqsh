@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:six_cash/util/app_constants.dart';
 import 'token_storage.dart';
 
@@ -101,6 +102,8 @@ class FcmService {
   /// سجّلها في main()
   static void listenToRefresh() {
     FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(AppConstants.offlineSession) ?? false) return;
       final role = await TokenStorage.getActiveRole();
       if (role == null) return;
       final auth = await TokenStorage.getAuthToken(role);

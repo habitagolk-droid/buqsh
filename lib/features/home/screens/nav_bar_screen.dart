@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:six_cash/common/widgets/custom_dialog_widget.dart';
+import 'package:six_cash/data/api/api_client.dart';
 import 'package:six_cash/features/auth/controllers/auth_controller.dart';
 import 'package:six_cash/features/camera_verification/screens/camera_screen.dart';
 import 'package:six_cash/features/home/controllers/menu_controller.dart';
@@ -31,6 +32,7 @@ class _NavBarScreenState extends State<NavBarScreen> {
     super.initState();
     Get.find<MenuItemController>().selectHomePage(isUpdate: false);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (Get.find<ApiClient>().isOfflineSession) return;
       final cashierController = Get.find<CashierAuthController>();
       if (!cashierController.isSessionReady) {
         await cashierController.restoreSession();
@@ -50,7 +52,9 @@ class _NavBarScreenState extends State<NavBarScreen> {
       onPopInvoked: (_) => _onWillPop(context),
       child: GetBuilder<CashierAuthController>(
         builder: (cashierController) {
-          final isCashier = cashierController.isSessionReady;
+          final isOfflineCustomer = Get.find<ApiClient>().isOfflineSession;
+          final isCashier =
+              !isOfflineCustomer && cashierController.isSessionReady;
           return GetBuilder<MenuItemController>(
             builder: (menuController) {
               return Scaffold(
@@ -59,13 +63,42 @@ class _NavBarScreenState extends State<NavBarScreen> {
                 drawer: isCashier
                     ? _buildCashierDrawer(context)
                     : const JaibClientDrawer(),
-                body: PageStorage(
-                  bucket: bucket,
-                  child: isCashier && menuController.currentTabIndex == 1
-                      ? const CashierTransactionsScreen()
-                      : isCashier && menuController.currentTabIndex == 3
-                          ? const CashierProfileScreen()
-                          : menuController.screen[menuController.currentTabIndex],
+                body: Column(
+                  children: [
+                    if (!isCashier && Get.find<ApiClient>().isOfflineSession)
+                      Container(
+                        width: double.infinity,
+                        color: Colors.amber.shade100,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 9,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.cloud_off_outlined, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'offline_mode_banner'.tr,
+                                style: rubikMedium.copyWith(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Expanded(
+                      child: PageStorage(
+                        bucket: bucket,
+                        child: isCashier && menuController.currentTabIndex == 1
+                            ? const CashierTransactionsScreen()
+                            : isCashier && menuController.currentTabIndex == 3
+                                ? const CashierProfileScreen()
+                                : menuController.screen[
+                                    menuController.currentTabIndex
+                                  ],
+                      ),
+                    ),
+                  ],
                 ),
                 floatingActionButton: JaibFab(
                   onTap: () {

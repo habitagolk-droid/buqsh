@@ -359,7 +359,82 @@ class AuthController extends GetxController implements GetxService {
   }
 
 
+  String _normalizeOfflinePhone(String value) =>
+      value.replaceAll(RegExp(r'[^0-9]'), '');
+
+  Future<bool> loginOffline({
+    required String? code,
+    required String phone,
+    required String pin,
+  }) async {
+    _isLoading = true;
+    update();
+    final prefs = authRepo.sharedPreferences;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    try {
+      if (await authRepo.apiClient.isApiServerReachable()) {
+        showCustomSnackBarHelper(
+          'offline_login_requires_no_network'.tr,
+          isError: true,
+        );
+        return false;
+      }
+      final lockedUntil = prefs.getInt(AppConstants.offlineLoginLockedUntil) ?? 0;
+      if (lockedUntil > now) {
+        showCustomSnackBarHelper('offline_login_locked'.tr, isError: true);
+        return false;
+      }
+
+      final cachedUser = getUserData();
+      final cachedPhone = _normalizeOfflinePhone(cachedUser?.phone ?? '');
+      final enteredPhone = _normalizeOfflinePhone(phone);
+      final cachedCode = _normalizeOfflinePhone(cachedUser?.countryCode ?? '');
+      final enteredCode = _normalizeOfflinePhone(code ?? '');
+      final verifiedAt = prefs.getInt(AppConstants.offlineLoginVerifiedAt) ?? 0;
+      final isRecentLogin = verifiedAt > 0 &&
+          now - verifiedAt <= const Duration(days: 30).inMilliseconds;
+      final isCustomer =
+          prefs.getString(AppConstants.activeRoleKey) == UserRole.customer.name;
+      final identityMatches = enteredPhone.isNotEmpty &&
+          enteredPhone == cachedPhone &&
+          (cachedCode.isEmpty || enteredCode == cachedCode);
+      final savedPin = await authRepo.readSecureData(AppConstants.offlineLoginPin);
+
+      if (!isCustomer || !isRecentLogin || !identityMatches ||
+          savedPin.isEmpty || savedPin != pin) {
+        final attempts = (prefs.getInt(AppConstants.offlineLoginAttempts) ?? 0) + 1;
+        if (attempts >= 5) {
+          await prefs.setInt(AppConstants.offlineLoginAttempts, 0);
+          await prefs.setInt(
+            AppConstants.offlineLoginLockedUntil,
+            now + const Duration(minutes: 30).inMilliseconds,
+          );
+          showCustomSnackBarHelper('offline_login_locked'.tr, isError: true);
+        } else {
+          await prefs.setInt(AppConstants.offlineLoginAttempts, attempts);
+          showCustomSnackBarHelper('offline_login_failed'.tr, isError: true);
+        }
+        return false;
+      }
+
+      await prefs.remove(AppConstants.offlineLoginAttempts);
+      await prefs.remove(AppConstants.offlineLoginLockedUntil);
+      await authRepo.apiClient.setOfflineSession(true);
+      Get.offAllNamed(RouteHelper.getNavBarRoute(), arguments: true);
+      showCustomSnackBarHelper('offline_login_active'.tr, isError: false);
+      return true;
+    } catch (e) {
+      debugPrint('Offline customer login failed: $e');
+      showCustomSnackBarHelper('offline_login_failed'.tr, isError: true);
+      return false;
+    } finally {
+      _isLoading = false;
+      update();
+    }
+  }
+
   Future<Response> login({String? code, String? phone, String? password}) async {
+    await authRepo.apiClient.setOfflineSession(false);
     _isLoading = true;
     update();
 
@@ -428,6 +503,23 @@ class AuthController extends GetxController implements GetxService {
       await TokenStorage.saveAuthToken(role, token);
       // حفظ الدور النشط
       await authRepo.saveActiveRole(role);
+      if (phone != null) {
+        await authRepo.setUserData(
+          UserShortDataModel(phone: phone, countryCode: code),
+        );
+      }
+      if (role == UserRole.customer && phone != null && password != null) {
+        await authRepo.writeSecureData(AppConstants.offlineLoginPin, password);
+        await authRepo.sharedPreferences.setInt(
+          AppConstants.offlineLoginVerifiedAt,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        await authRepo.sharedPreferences.remove(AppConstants.offlineLoginAttempts);
+        await authRepo.sharedPreferences.remove(AppConstants.offlineLoginLockedUntil);
+      } else {
+        await authRepo.deleteSecureData(AppConstants.offlineLoginPin);
+        await authRepo.sharedPreferences.remove(AppConstants.offlineLoginVerifiedAt);
+      }
       // مزامنة FCM token
       unawaited(authRepo.updateToken(role: role));
 
@@ -532,6 +624,13 @@ class AuthController extends GetxController implements GetxService {
   Future<Response> logout() async {
     _isLoading = true;
     update();
+    if (authRepo.apiClient.isOfflineSession) {
+      await authRepo.logoutOffline();
+      _isLoading = false;
+      update();
+      Get.offAllNamed(RouteHelper.getSplashRoute());
+      return Response(statusCode: 200, body: {'message': 'logged_out_locally'});
+    }
     Response response = await authRepo.logout();
     if (response.statusCode == 200) {
 

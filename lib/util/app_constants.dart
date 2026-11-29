@@ -127,6 +127,11 @@ class AppConstants {
 
   static const String biometricAuth = 'biometric_auth';
   static const String biometricPin = 'biometric';
+  static const String offlineLoginPin = 'offline_login_pin';
+  static const String offlineSession = 'offline_session_mode';
+  static const String offlineLoginVerifiedAt = 'offline_login_verified_at';
+  static const String offlineLoginAttempts = 'offline_login_attempts';
+  static const String offlineLoginLockedUntil = 'offline_login_locked_until';
   static const String contactPermission = '';
   static const String userData = 'user';
 

@@ -113,7 +113,26 @@ class ProfileController extends GetxController implements GetxService {
       );
 
       if (response.statusCode == 200) {
-        await Get.find<AuthController>().updatePin(newPassword);
+        final authController = Get.find<AuthController>();
+        await authController.updatePin(newPassword);
+        if (authController.authRepo.sharedPreferences
+                .getString(AppConstants.activeRoleKey) ==
+            'customer') {
+          await authController.authRepo.writeSecureData(
+            AppConstants.offlineLoginPin,
+            newPassword,
+          );
+          await authController.authRepo.sharedPreferences.setInt(
+            AppConstants.offlineLoginVerifiedAt,
+            DateTime.now().millisecondsSinceEpoch,
+          );
+          await authController.authRepo.sharedPreferences.remove(
+            AppConstants.offlineLoginAttempts,
+          );
+          await authController.authRepo.sharedPreferences.remove(
+            AppConstants.offlineLoginLockedUntil,
+          );
+        }
         UserShortDataModel? userData = Get.find<AuthController>().getUserData();
 
         Get.offAllNamed(
