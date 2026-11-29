@@ -5,6 +5,7 @@ import 'package:six_cash/features/pos/auth/cashier_auth_controller.dart';
 import 'package:six_cash/features/pos/controllers/cashier_wallet_controller.dart';
 import 'package:six_cash/features/pos/screens/cashier_wallets_screen.dart';
 import 'package:six_cash/features/pos/screens/cashier_pos_sale_screen.dart';
+import 'package:six_cash/features/pos/screens/pos_payment_screen.dart';
 import 'package:six_cash/features/home/screens/nav_bar_screen.dart';
 import 'package:six_cash/helper/custom_snackbar_helper.dart';
 import 'package:six_cash/helper/route_helper.dart';
