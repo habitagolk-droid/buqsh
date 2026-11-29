@@ -46,6 +46,9 @@ class AppConstants {
   static const String customerUpdateTwoFactor =
       '/api/v1/customer/update-two-factor';
   static const String customerSendMoney = '/api/v1/customer/send-money';
+  static const String customerSmsTransfers = '/api/v1/customer/sms-transfers';
+  static String customerSmsTransferStatus(String reference) =>
+      '$customerSmsTransfers/$reference';
   static const String customerRequestMoney = '/api/v1/customer/request-money';
   static const String customerCashOut = '/api/v1/customer/cash-out';
   static const String customerPinVerify = '/api/v1/customer/verify-pin';

@@ -39,6 +39,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   WalletModel? _selectedWallet;
   bool _isBalanceHidden = false;
   bool _isLoadingRecipient = false;
+  bool _isSmsMode = false;
   String? _verifiedRecipientName;
   String? _recipientAvatar;
 
@@ -249,6 +250,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
         recipientAvatar: _recipientAvatar,
         amount: amount!,
         note: _notesController.text.trim(),
+        isSmsMode: _isSmsMode,
       ),
     );
   }
@@ -279,6 +281,41 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: Dimensions.paddingSizeSmall),
+
+                Text(
+                  'sms_transfer_mode'.tr,
+                  style: rubikMedium.copyWith(
+                    fontSize: Dimensions.fontSizeDefault,
+                    color: Theme.of(context).textTheme.bodyLarge?.color,
+                  ),
+                ),
+                const SizedBox(height: Dimensions.paddingSizeExtraSmall),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      selected: !_isSmsMode,
+                      label: Text('sms_transfer_mode_app'.tr),
+                      onSelected: (_) => setState(() => _isSmsMode = false),
+                    ),
+                    ChoiceChip(
+                      selected: _isSmsMode,
+                      label: Text('sms_transfer_mode_sms'.tr),
+                      onSelected: (_) => setState(() => _isSmsMode = true),
+                    ),
+                  ],
+                ),
+                if (_isSmsMode) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'sms_transfer_mode_description'.tr,
+                    style: rubikRegular.copyWith(
+                      fontSize: Dimensions.fontSizeSmall,
+                      color: ColorResources.getGreyColor(),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: Dimensions.paddingSizeDefault),
 
                 // ==========================================
                 // 1. Dropdown للمحفظة (YER أولاً + زر عين)

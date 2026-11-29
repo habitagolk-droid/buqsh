@@ -49,6 +49,37 @@ class TransactionRepo {
     );
   }
 
+  Future<Response> createSmsTransferApi({
+    required String? phoneNumber,
+    required double amount,
+    required String? pin,
+    required String currencyCode,
+    String? note,
+    required String idempotencyKey,
+  }) async {
+    final Map<String, dynamic> body = {
+      'phone': phoneNumber,
+      'amount': amount,
+      'pin': pin,
+      'currency_code': currencyCode,
+      'idempotency_key': idempotencyKey,
+    };
+    if (note != null && note.trim().isNotEmpty) {
+      body['note'] = note.trim();
+    }
+    return await apiClient.postData(
+      AppConstants.customerSmsTransfers,
+      body,
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+  }
+
+  Future<Response> getSmsTransferStatusApi({required String reference}) async {
+    return await apiClient.getData(
+      AppConstants.customerSmsTransferStatus(reference),
+    );
+  }
+
   Future<Response> requestMoneyApi({
     required String? phoneNumber,
     required double amount,

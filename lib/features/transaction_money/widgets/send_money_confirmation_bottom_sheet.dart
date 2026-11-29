@@ -25,6 +25,7 @@ class SendMoneyConfirmationBottomSheet extends StatefulWidget {
   final double amount;
   final String? note;
   final String? purpose;
+  final bool isSmsMode;
 
   const SendMoneyConfirmationBottomSheet({
     Key? key,
@@ -35,6 +36,7 @@ class SendMoneyConfirmationBottomSheet extends StatefulWidget {
     required this.amount,
     this.note,
     this.purpose,
+    this.isSmsMode = false,
   }) : super(key: key);
 
   @override
@@ -47,6 +49,7 @@ class _SendMoneyConfirmationBottomSheetState
   String _pin = '';
   bool _isExecuting = false;
   int _stage = 0;
+  final String _idempotencyKey = const Uuid().v4();
 
   Future<void> _handleExecute() async {
     if (_pin.length < 4) {
@@ -60,7 +63,6 @@ class _SendMoneyConfirmationBottomSheetState
 
     try {
       final txController = Get.find<TransactionMoneyController>();
-      final idempotencyKey = const Uuid().v4();
 
       final contact = ContactModel(
         phoneNumber: widget.recipientPhone,
@@ -68,18 +70,33 @@ class _SendMoneyConfirmationBottomSheetState
         avatarImage: widget.recipientAvatar,
       );
 
-      final response = await txController.sendMoney(
-        contactModel: contact,
-        amount: widget.amount,
-        purpose: widget.purpose ?? 'Transfer',
-        note: widget.note,
-        pinCode: _pin,
-        currencyCode: widget.wallet.currencyCode,
-        idempotencyKey: idempotencyKey,
-        onSuggest: () {},
-      );
+      final response = widget.isSmsMode
+          ? await txController.createSmsTransfer(
+              contactModel: contact,
+              amount: widget.amount,
+              pinCode: _pin,
+              currencyCode: widget.wallet.currencyCode,
+              note: widget.note,
+              idempotencyKey: _idempotencyKey,
+            )
+          : await txController.sendMoney(
+              contactModel: contact,
+              amount: widget.amount,
+              purpose: widget.purpose ?? 'Transfer',
+              note: widget.note,
+              pinCode: _pin,
+              currencyCode: widget.wallet.currencyCode,
+              idempotencyKey: _idempotencyKey,
+              onSuggest: () {},
+            );
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 ||
+          (widget.isSmsMode && response.statusCode == 202)) {
+        if (widget.isSmsMode) {
+          await _showSmsPending(response.body is Map ? response.body as Map : null);
+          if (mounted) Navigator.of(context).pop(true);
+          return;
+        }
         // تحديث الأرصدة بعد نجاح العملية مباشرة كما تنص القواعد
         if (Get.isRegistered<WalletController>()) {
           Get.find<WalletController>().getWallets(reload: true);
@@ -151,6 +168,41 @@ class _SendMoneyConfirmationBottomSheetState
     );
   }
 
+  Future<void> _showSmsPending(Map? body) async {
+    final dynamic rawData = body?['data'];
+    final Map? data = rawData is Map ? rawData : body;
+    final reference = data?['reference']?.toString() ?? '—';
+    await Get.dialog(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text('sms_transfer_confirm_title'.tr),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('sms_transfer_pending_message'.tr),
+              const SizedBox(height: 12),
+              Text('${'sms_transfer_reference'.tr}: $reference'),
+              const SizedBox(height: 8),
+              Text('sms_transfer_pin_warning'.tr),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Get.back(),
+              style: FilledButton.styleFrom(
+                backgroundColor: ColorResources.primaryColor,
+              ),
+              child: Text('done'.tr),
+            ),
+          ],
+        ),
+      ),
+      barrierDismissible: false,
+    );
+  }
+
   String _maskName(String value) => value.length < 4 ? value : '${value.substring(0, 2)}•••${value.substring(value.length - 2)}';
 
   Widget _receiptRow(String label, String value) => Padding(
@@ -185,7 +237,9 @@ class _SendMoneyConfirmationBottomSheetState
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                    _stage == 0 ? 'بيانات الحركة' : 'تأكيد العملية',
+                    widget.isSmsMode
+                        ? 'sms_transfer_confirm_title'.tr
+                        : (_stage == 0 ? 'بيانات الحركة' : 'تأكيد العملية'),
                   style: rubikSemiBold.copyWith(
                     fontSize: Dimensions.fontSizeLarge,
                     color: Theme.of(context).textTheme.bodyLarge?.color,
@@ -376,7 +430,9 @@ class _SendMoneyConfirmationBottomSheetState
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'transfer_warning'.tr,
+                      widget.isSmsMode
+                          ? 'sms_transfer_notice'.tr
+                          : 'transfer_warning'.tr,
                       style: rubikRegular.copyWith(
                         fontSize: Dimensions.fontSizeSmall,
                         color: ColorResources.errorColor,
@@ -466,7 +522,11 @@ class _SendMoneyConfirmationBottomSheetState
                               ),
                             )
                           : Text(
-                              _stage == 0 ? 'متابعة التأكيد' : 'تأكيد ✅',
+                              widget.isSmsMode
+                                  ? (_stage == 0
+                                      ? 'sms_transfer_continue'.tr
+                                      : 'sms_transfer_confirm'.tr)
+                                  : (_stage == 0 ? 'متابعة التأكيد' : 'تأكيد ✅'),
                               style: rubikMedium.copyWith(
                                 fontSize: Dimensions.fontSizeDefault,
                                 color: Colors.white,

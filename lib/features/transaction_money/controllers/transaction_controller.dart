@@ -203,6 +203,47 @@ class TransactionMoneyController extends GetxController implements GetxService {
     return response;
   }
 
+  Future<Response> createSmsTransfer({
+    required ContactModel contactModel,
+    required double amount,
+    required String pinCode,
+    required String currencyCode,
+    String? note,
+    required String idempotencyKey,
+  }) async {
+    final isAuthenticated = await Get.find<AuthController>()
+        .authenticateSensitiveOperation();
+    if (!isAuthenticated) {
+      return Response(
+        statusCode: 499,
+        statusText: 'transaction_authentication_cancelled'.tr,
+      );
+    }
+
+    _isLoading = true;
+    _isNextBottomSheet = false;
+    update();
+    try {
+      final response = await transactionRepo.createSmsTransferApi(
+        phoneNumber: contactModel.phoneNumber,
+        amount: amount,
+        pin: pinCode,
+        currencyCode: currencyCode,
+        note: note,
+        idempotencyKey: idempotencyKey,
+      );
+      if (response.statusCode == 200 || response.statusCode == 201 || response.statusCode == 202) {
+        _isNextBottomSheet = true;
+      } else {
+        ApiChecker.checkApi(response);
+      }
+      return response;
+    } finally {
+      _isLoading = false;
+      update();
+    }
+  }
+
 
   Future<Response> requestMoney({required ContactModel contactModel, required double amount, required Function onSuggest})async{
     _isLoading = true;
