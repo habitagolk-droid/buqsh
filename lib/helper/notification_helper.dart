@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:six_cash/features/notification/controllers/notification_controller.dart';
 import 'package:six_cash/features/setting/controllers/profile_screen_controller.dart';
 import 'package:six_cash/features/requested_money/controllers/requested_money_controller.dart';
@@ -16,6 +17,11 @@ import 'package:six_cash/util/app_constants.dart';
 
 class NotificationHelper {
 
+  static Future<bool> _isOfflineSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(AppConstants.offlineSession) ?? false;
+  }
+
   static Future<void> initialize(FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin) async {
     var androidInitialize = const AndroidInitializationSettings('notification_icon');
     var iOSInitialize = const DarwinInitializationSettings();
@@ -23,9 +29,10 @@ class NotificationHelper {
     flutterLocalNotificationsPlugin.initialize(initializationsSettings, onDidReceiveNotificationResponse: (payload){
     });
 
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
 
       showNotification(message, flutterLocalNotificationsPlugin);
+      if (await _isOfflineSession()) return;
 
       Get.find<ProfileController>().getProfileData(reload: true);
       Get.find<RequestedMoneyController>().getRequestedMoneyList(true);
@@ -35,7 +42,9 @@ class NotificationHelper {
       Get.find<NotificationController>().getNotificationList(true);
     });
 
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) async {
+
+      if (await _isOfflineSession()) return;
 
       debugPrint("onMessageOpenAppCalled: ${message.notification!.title}/${message.notification!.body}/${message.notification!.titleLocKey}");
       Get.find<ProfileController>().getProfileData(reload: true);
@@ -61,7 +70,7 @@ class NotificationHelper {
         ? message.data['image'].startsWith('http') ? message.data['image']
         : '${AppConstants.baseUrl}/storage/app/public/notification/${message.data['image']}' : null;
 
-    if(image != null && image.isNotEmpty) {
+    if (image != null && image.isNotEmpty && !(await _isOfflineSession())) {
       try{
         await showBigPictureNotificationHiddenLargeIcon(title, body, orderID, image, fln!, payload: playLoad);
       }catch(e) {

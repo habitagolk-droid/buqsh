@@ -12,12 +12,15 @@ import 'package:six_cash/features/transaction_money/domain/reposotories/transact
 import 'package:six_cash/features/transaction_money/screens/transaction_confirmation_screen.dart';
 import 'package:six_cash/helper/custom_snackbar_helper.dart';
 import 'package:six_cash/helper/route_helper.dart';
+import 'package:six_cash/util/app_constants.dart';
 
 class TransactionMoneyController extends GetxController implements GetxService {
   final TransactionRepo transactionRepo;
   final AuthRepo authRepo;
-  TransactionMoneyController({required this.transactionRepo, required this.authRepo});
-
+  TransactionMoneyController({
+    required this.transactionRepo,
+    required this.authRepo,
+  });
 
   List<ContactTagModel> filteredContacts = [];
   List<ContactTagModel> azItemList = [];
@@ -43,43 +46,47 @@ class TransactionMoneyController extends GetxController implements GetxService {
   String? get pin => _pin;
   WithdrawModel? get withdrawModel => _withdrawModel;
 
-
-
   // void cupertinoSwitchOnChange(bool value) {
   //   _isFutureSave = value;
   //   update();
   // }
 
-
-  Future<void> getPurposeList(bool reload, {bool isUpdate = true})async{
-    if(_purposeList == null || reload){
+  Future<void> getPurposeList(bool reload, {bool isUpdate = true}) async {
+    if (_purposeList == null || reload) {
       _purposeList = null;
       _isLoading = true;
-      if(isUpdate){
+      if (isUpdate) {
         update();
       }
     }
 
-    if(_purposeList == null){
+    if (_purposeList == null) {
       Response response = await transactionRepo.getPurposeListApi();
 
-      if(response.body != null && response.statusCode == 200){
+      if (response.body != null && response.statusCode == 200) {
         _purposeList = [];
-        var data =  response.body.map((a)=> PurposeModel.fromJson(a)).toList();
+        var data = response.body.map((a) => PurposeModel.fromJson(a)).toList();
         for (var purpose in data) {
-          _purposeList?.add( PurposeModel(title: purpose.title,logo: purpose.logo, color: purpose.color));
+          _purposeList?.add(
+            PurposeModel(
+              title: purpose.title,
+              logo: purpose.logo,
+              color: purpose.color,
+            ),
+          );
         }
-        _selectedPurpose = _purposeList!.isEmpty ? PurposeModel() : _purposeList![0];
-      }else{
+        _selectedPurpose = _purposeList!.isEmpty
+            ? PurposeModel()
+            : _purposeList![0];
+      } else {
         ApiChecker.checkApi(response);
       }
       _isLoading = false;
       update();
     }
-
   }
 
-//todo need to remove
+  //todo need to remove
   // Future<void> fetchContactFromDevice() async {
   //   _contactIsLoading = true;
   //   update();
@@ -110,7 +117,6 @@ class TransactionMoneyController extends GetxController implements GetxService {
   //   }
   //   update();
   // }
-
 
   // Future<void> _loadContactData() async {
   //   List<Contact> contacts = [];
@@ -158,8 +164,6 @@ class TransactionMoneyController extends GetxController implements GetxService {
   //   update();
   // }
 
-
-
   Future<Response> sendMoney({
     required ContactModel contactModel,
     required double amount,
@@ -191,11 +195,11 @@ class TransactionMoneyController extends GetxController implements GetxService {
       note: note,
       idempotencyKey: idempotencyKey,
     );
-    if(response.statusCode == 200){
+    if (response.statusCode == 200) {
       _isLoading = false;
       _isNextBottomSheet = true;
       onSuggest();
-    }else{
+    } else {
       _isLoading = false;
       ApiChecker.checkApi(response);
     }
@@ -206,11 +210,16 @@ class TransactionMoneyController extends GetxController implements GetxService {
   Future<Response> createSmsTransfer({
     required ContactModel contactModel,
     required double amount,
-    required String pinCode,
     required String currencyCode,
     String? note,
     required String idempotencyKey,
   }) async {
+    if (!AppConstants.smsTransfersEnabled) {
+      return Response(
+        statusCode: 503,
+        statusText: 'sms_secure_gateway_not_configured'.tr,
+      );
+    }
     final isAuthenticated = await Get.find<AuthController>()
         .authenticateSensitiveOperation();
     if (!isAuthenticated) {
@@ -227,12 +236,13 @@ class TransactionMoneyController extends GetxController implements GetxService {
       final response = await transactionRepo.createSmsTransferApi(
         phoneNumber: contactModel.phoneNumber,
         amount: amount,
-        pin: pinCode,
         currencyCode: currencyCode,
         note: note,
         idempotencyKey: idempotencyKey,
       );
-      if (response.statusCode == 200 || response.statusCode == 201 || response.statusCode == 202) {
+      if (response.statusCode == 200 ||
+          response.statusCode == 201 ||
+          response.statusCode == 202) {
         _isNextBottomSheet = true;
       } else {
         ApiChecker.checkApi(response);
@@ -244,19 +254,24 @@ class TransactionMoneyController extends GetxController implements GetxService {
     }
   }
 
-
-  Future<Response> requestMoney({required ContactModel contactModel, required double amount, required Function onSuggest})async{
+  Future<Response> requestMoney({
+    required ContactModel contactModel,
+    required double amount,
+    required Function onSuggest,
+  }) async {
     _isLoading = true;
     _isNextBottomSheet = false;
     update();
-    Response response = await transactionRepo.requestMoneyApi(phoneNumber: contactModel.phoneNumber, amount: amount);
-    if(response.statusCode == 200){
+    Response response = await transactionRepo.requestMoneyApi(
+      phoneNumber: contactModel.phoneNumber,
+      amount: amount,
+    );
+    if (response.statusCode == 200) {
       _isLoading = false;
       _isNextBottomSheet = true;
 
       onSuggest();
-
-    }else{
+    } else {
       _isLoading = false;
       ApiChecker.checkApi(response);
     }
@@ -264,30 +279,34 @@ class TransactionMoneyController extends GetxController implements GetxService {
     return response;
   }
 
-
-  Future<Response> cashOutMoney({required ContactModel contactModel, required double amount, String? pinCode, required Function? onSuggest})async{
+  Future<Response> cashOutMoney({
+    required ContactModel contactModel,
+    required double amount,
+    String? pinCode,
+    required Function? onSuggest,
+  }) async {
     _isLoading = true;
     _isNextBottomSheet = false;
     update();
-    Response response = await transactionRepo.cashOutApi(phoneNumber: contactModel.phoneNumber, amount: amount,pin: pinCode);
-    if(response.statusCode == 200){
+    Response response = await transactionRepo.cashOutApi(
+      phoneNumber: contactModel.phoneNumber,
+      amount: amount,
+      pin: pinCode,
+    );
+    if (response.statusCode == 200) {
       _isLoading = false;
       _isNextBottomSheet = true;
 
-      if(onSuggest != null) {
+      if (onSuggest != null) {
         onSuggest();
       }
-
-
-    }else{
+    } else {
       _isLoading = false;
       ApiChecker.checkApi(response);
     }
     update();
     return response;
   }
-
-
 
   // Future<Response?> checkCustomerNumber({required String phoneNumber})async{
   //   Response? response0;
@@ -325,11 +344,7 @@ class TransactionMoneyController extends GetxController implements GetxService {
   //   return response;
   // }
 
-
-
-
-
-  void itemSelect({required int index}){
+  void itemSelect({required int index}) {
     _selectItem = index;
     _selectedPurpose = purposeList![index];
 
@@ -398,12 +413,21 @@ class TransactionMoneyController extends GetxController implements GetxService {
   //
   //   }
 
-  void balanceConfirmationOnTap({double? amount, String? transactionType, String? purpose, ContactModel? contactModel}) {
-    Get.to(()=> TransactionConfirmationScreen(
-        inputBalance: amount, transactionType: transactionType, purpose: purpose,contactModel: contactModel));
+  void balanceConfirmationOnTap({
+    double? amount,
+    String? transactionType,
+    String? purpose,
+    ContactModel? contactModel,
+  }) {
+    Get.to(
+      () => TransactionConfirmationScreen(
+        inputBalance: amount,
+        transactionType: transactionType,
+        purpose: purpose,
+        contactModel: contactModel,
+      ),
+    );
   }
-
-
 
   // void getSuggestList({required String? type})async{
   //   _cashOutSuggestList = [];
@@ -426,23 +450,23 @@ class TransactionMoneyController extends GetxController implements GetxService {
   //
   // }
 
-  void changeTrueFalse(){
+  void changeTrueFalse() {
     _isNextBottomSheet = false;
   }
 
-  Future<bool> pinVerify({required String pin})async{
+  Future<bool> pinVerify({required String pin}) async {
     if (pin.trim().isEmpty) {
       showCustomSnackBarHelper('please_input_4_digit_pin'.tr, isError: true);
       return false;
     }
     bool isVerify = false;
     _isLoading = true;
-     update();
-    final Response response =  await authRepo.pinVerifyApi(pin: pin);
-    if(response.statusCode == 200){
+    update();
+    final Response response = await authRepo.pinVerifyApi(pin: pin);
+    if (response.statusCode == 200) {
       isVerify = true;
       _isLoading = false;
-    }else{
+    } else {
       ApiChecker.checkApi(response);
     }
     _isLoading = false;
@@ -450,48 +474,47 @@ class TransactionMoneyController extends GetxController implements GetxService {
     return isVerify;
   }
 
-
-  Future<bool?> getBackScreen()async{
+  Future<bool?> getBackScreen() async {
     Get.offAndToNamed(RouteHelper.navbar, arguments: false);
     return null;
   }
 
-  Future<void> getWithdrawMethods({bool isReload = false}) async{
-    if(_withdrawModel == null || isReload) {
+  Future<void> getWithdrawMethods({bool isReload = false}) async {
+    if (_withdrawModel == null || isReload) {
       Response response = await transactionRepo.getWithdrawMethods();
 
-      if(response.body['response_code'] == 'default_200' && response.body['content'] != null) {
+      if (response.body['response_code'] == 'default_200' &&
+          response.body['content'] != null) {
         _withdrawModel = WithdrawModel.fromJson(response.body);
-      }else{
-        _withdrawModel = WithdrawModel(withdrawalMethods: [],);
+      } else {
+        _withdrawModel = WithdrawModel(withdrawalMethods: []);
         ApiChecker.checkApi(response);
       }
       update();
     }
-
   }
 
-  Future<void> withDrawRequest({Map<String, String?>? placeBody})async{
-
+  Future<void> withDrawRequest({Map<String, String?>? placeBody}) async {
     final ProfileController profileController = Get.find<ProfileController>();
     _isLoading = true;
 
-    Response response = await transactionRepo.withdrawRequest(placeBody: placeBody);
+    Response response = await transactionRepo.withdrawRequest(
+      placeBody: placeBody,
+    );
 
-    if(response.statusCode == 200 && response.body['response_code'] == 'default_store_200'){
-
+    if (response.statusCode == 200 &&
+        response.body['response_code'] == 'default_store_200') {
       profileController.getProfileData(reload: true);
 
       Get.offAllNamed(RouteHelper.getNavBarRoute());
       showCustomSnackBarHelper('request_send_successful'.tr, isError: false);
-    }else{
-
-      showCustomSnackBarHelper(response.body['message'] ?? 'error', isError: true);
+    } else {
+      showCustomSnackBarHelper(
+        response.body['message'] ?? 'error',
+        isError: true,
+      );
     }
     _isLoading = false;
     update();
-
   }
-
-
 }

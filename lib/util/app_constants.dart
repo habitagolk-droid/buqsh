@@ -47,6 +47,10 @@ class AppConstants {
       '/api/v1/customer/update-two-factor';
   static const String customerSendMoney = '/api/v1/customer/send-money';
   static const String customerSmsTransfers = '/api/v1/customer/sms-transfers';
+  // Keep SMS transfers disabled until a signed/encrypted gateway is available.
+  static const bool smsTransfersEnabled = false;
+  // Reserved for future isolated gateway testing; never use for real transfers.
+  static const String smsProviderTestNumber = '771277221';
   static String customerSmsTransferStatus(String reference) =>
       '$customerSmsTransfers/$reference';
   static const String customerRequestMoney = '/api/v1/customer/request-money';

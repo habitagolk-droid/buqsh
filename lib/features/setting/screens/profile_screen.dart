@@ -25,7 +25,7 @@ import 'package:six_cash/features/requested_money/screens/requested_money_list_s
 import 'package:six_cash/features/setting/screens/transaction_limit_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({ Key? key }) : super(key: key);
+  const ProfileScreen({Key? key}) : super(key: key);
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -39,51 +39,66 @@ class _ProfileScreenState extends State<ProfileScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Get.offAll(const CashierHomeScreen());
       });
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final splashController = Get.find<SplashController>();
     List<TransactionTableModel> transactionTableModelList = [];
     ProfileModel? userInfo = Get.find<ProfileController>().userInfo;
 
-    if(userInfo != null){
+    if (userInfo != null) {
       transactionTableModelList.addAll([
-        if(splashController.configModel!.systemFeature!.sendMoneyStatus! && splashController.configModel!.customerSendMoneyLimit!.status )
+        if (splashController.configModel!.systemFeature!.sendMoneyStatus! &&
+            splashController.configModel!.customerSendMoneyLimit!.status)
           TransactionTableModel(
-            'send_money'.tr, Images.sendMoneyImage, splashController.configModel!.customerSendMoneyLimit!,
+            'send_money'.tr,
+            Images.sendMoneyImage,
+            splashController.configModel!.customerSendMoneyLimit!,
             Transaction(
-              userInfo.transactionLimits!.dailySendMoneyCount ?? 0,
-              userInfo.transactionLimits!.monthlySendMoneyCount ?? 0,
-              userInfo.transactionLimits!.dailySendMoneyAmount ?? 0,
-              userInfo.transactionLimits!.monthlySendMoneyAmount ?? 0,
+              userInfo.transactionLimits?.dailySendMoneyCount ?? 0,
+              userInfo.transactionLimits?.monthlySendMoneyCount ?? 0,
+              userInfo.transactionLimits?.dailySendMoneyAmount ?? 0,
+              userInfo.transactionLimits?.monthlySendMoneyAmount ?? 0,
             ),
           ),
 
-        if(splashController.configModel!.systemFeature!.cashOutStatus! && splashController.configModel!.customerCashOutLimit!.status )
-          TransactionTableModel('cash_out'.tr, Images.cashOutLogo, splashController.configModel!.customerCashOutLimit!,
+        if (splashController.configModel!.systemFeature!.cashOutStatus! &&
+            splashController.configModel!.customerCashOutLimit!.status)
+          TransactionTableModel(
+            'cash_out'.tr,
+            Images.cashOutLogo,
+            splashController.configModel!.customerCashOutLimit!,
             Transaction(
-              userInfo.transactionLimits!.dailyCashOutCount ?? 0,
-              userInfo.transactionLimits!.monthlyCashOutCount ?? 0,
-              userInfo.transactionLimits!.dailyCashOutAmount ?? 0,
-              userInfo.transactionLimits!.monthlyCashOutAmount ?? 0,
+              userInfo.transactionLimits?.dailyCashOutCount ?? 0,
+              userInfo.transactionLimits?.monthlyCashOutCount ?? 0,
+              userInfo.transactionLimits?.dailyCashOutAmount ?? 0,
+              userInfo.transactionLimits?.monthlyCashOutAmount ?? 0,
             ),
           ),
 
-
-        if(splashController.configModel!.systemFeature!.sendMoneyRequestStatus! && splashController.configModel!.customerRequestMoneyLimit!.status)
-          TransactionTableModel('send_money_request'.tr, Images.requestMoneyLogo, splashController.configModel!.customerRequestMoneyLimit!,
-            Transaction(
-              userInfo.transactionLimits!.dailySendMoneyRequestCount ?? 0,
-              userInfo.transactionLimits!.monthlySendMoneyRequestCount ?? 0,
-              userInfo.transactionLimits!.dailySendMoneyRequestAmount ?? 0,
-              userInfo.transactionLimits!.monthlySendMoneyRequestAmount ?? 0,
-            ),),
-
-        if(splashController.configModel!.systemFeature!.addMoneyStatus! && splashController.configModel!.customerAddMoneyLimit!.status )
+        if (splashController
+                .configModel!
+                .systemFeature!
+                .sendMoneyRequestStatus! &&
+            splashController.configModel!.customerRequestMoneyLimit!.status)
           TransactionTableModel(
-            'add_money'.tr, Images.addMoneyLogo3, splashController.configModel!.customerAddMoneyLimit!,
+            'send_money_request'.tr,
+            Images.requestMoneyLogo,
+            splashController.configModel!.customerRequestMoneyLimit!,
+            Transaction(
+              userInfo.transactionLimits?.dailySendMoneyRequestCount ?? 0,
+              userInfo.transactionLimits?.monthlySendMoneyRequestCount ?? 0,
+              userInfo.transactionLimits?.dailySendMoneyRequestAmount ?? 0,
+              userInfo.transactionLimits?.monthlySendMoneyRequestAmount ?? 0,
+            ),
+          ),
+
+        if (splashController.configModel!.systemFeature!.addMoneyStatus! &&
+            splashController.configModel!.customerAddMoneyLimit!.status)
+          TransactionTableModel(
+            'add_money'.tr,
+            Images.addMoneyLogo3,
+            splashController.configModel!.customerAddMoneyLimit!,
             Transaction(
               userInfo.transactionLimits?.dailyAddMoneyCount ?? 0,
               userInfo.transactionLimits?.monthlyAddMoneyCount ?? 0,
@@ -92,9 +107,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
 
-        if(splashController.configModel!.systemFeature!.withdrawRequestStatus! && splashController.configModel!.customerWithdrawLimit!.status)
+        if (splashController
+                .configModel!
+                .systemFeature!
+                .withdrawRequestStatus! &&
+            splashController.configModel!.customerWithdrawLimit!.status)
           TransactionTableModel(
-            'withdraw'.tr, Images.withdraw, splashController.configModel!.customerWithdrawLimit!,
+            'withdraw'.tr,
+            Images.withdraw,
+            splashController.configModel!.customerWithdrawLimit!,
             Transaction(
               userInfo.transactionLimits?.dailyWithdrawRequestCount ?? 0,
               userInfo.transactionLimits?.monthlyWithdrawRequestCount ?? 0,
@@ -105,191 +126,326 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ]);
     }
 
-
     return Scaffold(
       backgroundColor: BqColors.bg,
       appBar: CustomAppbarWidget(title: 'profile'.tr, onlyTitle: true),
-      body: GetBuilder<AuthController>(builder: (authController){
-        return ModalProgressHUD(
-          inAsyncCall: authController.isLoading,
-          progressIndicator: CircularProgressIndicator(color: Theme.of(context).primaryColor),
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                const UserInfoWidget(),
-
-                ProfileHeader(title: 'setting'.tr),
-
-                Column(children: [
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.editProfile,title: 'edit_profile'.tr),
-                    onTap:() => Get.toNamed(RouteHelper.getEditProfileRoute()),
-                  ),
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.withdraw,title: 'withdraw_history'.tr),
-                    onTap: () => Get.to(()=> const RequestedMoneyListScreen(requestType: RequestType.withdraw)),
-                  ),
-
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.requestListImage2,title: 'requests'.tr),
-                    onTap: () => Get.to(()=> const RequestedMoneyListScreen(requestType: RequestType.request)),
-                  ),
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.myRequestedListImage,title: 'send_requests'.tr),
-                    onTap: () => Get.to(()=> const RequestedMoneyListScreen(requestType: RequestType.sendRequest)),
-                  ),
-
-                  if(transactionTableModelList.isNotEmpty) CustomInkWellWidget(
-                    child: widget.MenuItem(
-                      image: Images.transactionLimit,
-                      title: 'transaction_limit'.tr,
-                    ),
-                    onTap: () => Get.to(()=> TransactionLimitScreen(
-                      transactionTableModelList: transactionTableModelList,
-                    )),
-                  ),
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.pinChangeLogo,title: 'change_pin'.tr),
-                    onTap:()=> Get.toNamed(RouteHelper.getChangePinRoute()),
-                  ),
-
-                 if(AppConstants.languages.length > 1) CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.languageLogo, title: 'change_language'.tr),
-                    onTap:()=> Get.toNamed(RouteHelper.getChoseLanguageRoute()),
-                  ),
-
-                  if(Get.find<SplashController>().configModel!.twoFactor!)
-                    GetBuilder<ProfileController>(builder: (profileController){
-                      return profileController.isLoading ? const TwoFactorShimmer() :
-                      StatusMenu(
-                        title: 'two_factor_authentication'.tr,
-                        leading: Image.asset(Images.twoFactorAuthentication,width: 28.0),
+      body: GetBuilder<AuthController>(
+        builder: (authController) {
+          return ModalProgressHUD(
+            inAsyncCall: authController.isLoading,
+            progressIndicator: CircularProgressIndicator(
+              color: Theme.of(context).primaryColor,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  GetBuilder<ProfileController>(
+                    builder: (profileController) {
+                      if (!profileController.isShowingOfflineSnapshot) {
+                        return const SizedBox.shrink();
+                      }
+                      final syncedAt =
+                          profileController.snapshotSyncedAtUtc
+                              ?.toLocal()
+                              .toString()
+                              .substring(0, 16) ??
+                          '—';
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          'offline_snapshot_last_synced'.trParams({
+                            'time': syncedAt,
+                          }),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       );
-                    }),
-
-                  if(authController.isBiometricSupported) StatusMenu(
-                    title: 'biometric_login'.tr, leading: SizedBox(width: 25,child: Image.asset(Images.fingerprint)), isAuth: true,
-                  ),
-
-                  if(splashController.configModel?.selfDelete == true) CustomInkWellWidget(
-                    child: widget.MenuItem(
-                      iconData: Icons.delete, image: null, title: 'delete_account'.tr,
-                    ),
-                    onTap: () {
-                      DialogHelper.showAnimatedDialog(context,
-                          CustomDialogWidget(
-                            icon: Icons.question_mark_sharp,
-                            title: 'are_you_sure_to_delete_account'.tr,
-                            description: 'it_will_remove_your_all_information'.tr,
-                            onTapFalseText: 'no'.tr,
-                            onTapTrueText: 'yes'.tr,
-                            isFailed: true,
-                            onTapFalse: () => Get.back(),
-                            onTapTrue: () => Get.find<AuthController>().removeUser(),
-                            bigTitle: true,
-                          ),
-                          dismissible: false,
-                          isFlip: true);
                     },
                   ),
+                  const UserInfoWidget(),
 
+                  ProfileHeader(title: 'setting'.tr),
 
-                  GetBuilder<ProfileController>(builder: (profileController){
-                    return Container(
-                      padding: const EdgeInsets.only(bottom: Dimensions.paddingSizeSmall),
-                      child: Row( children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: Dimensions.paddingSizeDefault),
-                          child: Image.asset(Images.changeTheme,width: Dimensions.fontSizeOverOverLarge,),
+                  Column(
+                    children: [
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.editProfile,
+                          title: 'edit_profile'.tr,
+                        ),
+                        onTap: () =>
+                            Get.toNamed(RouteHelper.getEditProfileRoute()),
+                      ),
+
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.withdraw,
+                          title: 'withdraw_history'.tr,
+                        ),
+                        onTap: () => Get.to(
+                          () => const RequestedMoneyListScreen(
+                            requestType: RequestType.withdraw,
+                          ),
+                        ),
+                      ),
+
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.requestListImage2,
+                          title: 'requests'.tr,
+                        ),
+                        onTap: () => Get.to(
+                          () => const RequestedMoneyListScreen(
+                            requestType: RequestType.request,
+                          ),
+                        ),
+                      ),
+
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.myRequestedListImage,
+                          title: 'send_requests'.tr,
+                        ),
+                        onTap: () => Get.to(
+                          () => const RequestedMoneyListScreen(
+                            requestType: RequestType.sendRequest,
+                          ),
+                        ),
+                      ),
+
+                      if (transactionTableModelList.isNotEmpty)
+                        CustomInkWellWidget(
+                          child: widget.MenuItem(
+                            image: Images.transactionLimit,
+                            title: 'transaction_limit'.tr,
+                          ),
+                          onTap: () => Get.to(
+                            () => TransactionLimitScreen(
+                              transactionTableModelList:
+                                  transactionTableModelList,
+                            ),
+                          ),
                         ),
 
-                        Text('dark_mode'.tr,style: rubikRegular.copyWith(fontSize: Dimensions.fontSizeLarge)),
-
-                        const Spacer(),
-
-                        InkWell(
-                          splashColor: Colors.transparent,
-                          highlightColor: Colors.transparent,
-                          onTap:()=> profileController.onChangeTheme(),
-                          child: Transform.scale(scale: 1, child: Switch(
-                            onChanged: (_){
-                              profileController.onChangeTheme();
-                            },
-                            value: profileController.isSwitched,
-                            activeColor: Theme.of(context).primaryColor,
-                            activeTrackColor: Colors.white,
-                            inactiveThumbColor: Theme.of(context).primaryColor,
-                            inactiveTrackColor: Colors.black26,
-                          )),
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.pinChangeLogo,
+                          title: 'change_pin'.tr,
                         ),
-                        const SizedBox(width: Dimensions.paddingSizeSmall),
+                        onTap: () =>
+                            Get.toNamed(RouteHelper.getChangePinRoute()),
+                      ),
 
-                      ]),
-                    );
-                  },)
+                      if (AppConstants.languages.length > 1)
+                        CustomInkWellWidget(
+                          child: widget.MenuItem(
+                            image: Images.languageLogo,
+                            title: 'change_language'.tr,
+                          ),
+                          onTap: () =>
+                              Get.toNamed(RouteHelper.getChoseLanguageRoute()),
+                        ),
 
+                      if (Get.find<SplashController>().configModel!.twoFactor!)
+                        GetBuilder<ProfileController>(
+                          builder: (profileController) {
+                            return profileController.isLoading
+                                ? const TwoFactorShimmer()
+                                : StatusMenu(
+                                    title: 'two_factor_authentication'.tr,
+                                    leading: Image.asset(
+                                      Images.twoFactorAuthentication,
+                                      width: 28.0,
+                                    ),
+                                  );
+                          },
+                        ),
+
+                      if (authController.isBiometricSupported)
+                        StatusMenu(
+                          title: 'biometric_login'.tr,
+                          leading: SizedBox(
+                            width: 25,
+                            child: Image.asset(Images.fingerprint),
+                          ),
+                          isAuth: true,
+                        ),
+
+                      if (splashController.configModel?.selfDelete == true)
+                        CustomInkWellWidget(
+                          child: widget.MenuItem(
+                            iconData: Icons.delete,
+                            image: null,
+                            title: 'delete_account'.tr,
+                          ),
+                          onTap: () {
+                            DialogHelper.showAnimatedDialog(
+                              context,
+                              CustomDialogWidget(
+                                icon: Icons.question_mark_sharp,
+                                title: 'are_you_sure_to_delete_account'.tr,
+                                description:
+                                    'it_will_remove_your_all_information'.tr,
+                                onTapFalseText: 'no'.tr,
+                                onTapTrueText: 'yes'.tr,
+                                isFailed: true,
+                                onTapFalse: () => Get.back(),
+                                onTapTrue: () =>
+                                    Get.find<AuthController>().removeUser(),
+                                bigTitle: true,
+                              ),
+                              dismissible: false,
+                              isFlip: true,
+                            );
+                          },
+                        ),
+
+                      GetBuilder<ProfileController>(
+                        builder: (profileController) {
+                          return Container(
+                            padding: const EdgeInsets.only(
+                              bottom: Dimensions.paddingSizeSmall,
+                            ),
+                            child: Row(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: Dimensions.paddingSizeDefault,
+                                  ),
+                                  child: Image.asset(
+                                    Images.changeTheme,
+                                    width: Dimensions.fontSizeOverOverLarge,
+                                  ),
+                                ),
+
+                                Text(
+                                  'dark_mode'.tr,
+                                  style: rubikRegular.copyWith(
+                                    fontSize: Dimensions.fontSizeLarge,
+                                  ),
+                                ),
+
+                                const Spacer(),
+
+                                InkWell(
+                                  splashColor: Colors.transparent,
+                                  highlightColor: Colors.transparent,
+                                  onTap: () =>
+                                      profileController.onChangeTheme(),
+                                  child: Transform.scale(
+                                    scale: 1,
+                                    child: Switch(
+                                      onChanged: (_) {
+                                        profileController.onChangeTheme();
+                                      },
+                                      value: profileController.isSwitched,
+                                      activeColor: Theme.of(
+                                        context,
+                                      ).primaryColor,
+                                      activeTrackColor: Colors.white,
+                                      inactiveThumbColor: Theme.of(
+                                        context,
+                                      ).primaryColor,
+                                      inactiveTrackColor: Colors.black26,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(
+                                  width: Dimensions.paddingSizeSmall,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+
+                  ProfileHeader(title: 'support'.tr),
+
+                  Column(
+                    children: [
+                      if (((splashController.configModel!.companyEmail !=
+                              null) ||
+                          (splashController.configModel!.companyPhone != null)))
+                        CustomInkWellWidget(
+                          child: widget.MenuItem(
+                            image: Images.supportLogo,
+                            title: '24_support'.tr,
+                          ),
+                          onTap: () =>
+                              Get.toNamed(RouteHelper.getSupportRoute()),
+                        ),
+
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.questionLogo,
+                          title: 'faq'.tr,
+                        ),
+                        onTap: () => Get.toNamed(RouteHelper.faq),
+                      ),
+                    ],
+                  ),
+
+                  ProfileHeader(title: 'policies'.tr),
+
+                  Column(
+                    children: [
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.aboutUs,
+                          title: 'about_us'.tr,
+                        ),
+                        onTap: () => Get.toNamed(RouteHelper.aboutUs),
+                      ),
+
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.terms,
+                          title: 'terms'.tr,
+                        ),
+                        onTap: () => Get.toNamed(RouteHelper.terms),
+                      ),
+
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.privacy,
+                          title: 'privacy_policy'.tr,
+                        ),
+                        onTap: () => Get.toNamed(RouteHelper.privacy),
+                      ),
+                    ],
+                  ),
+
+                  ProfileHeader(title: 'account'.tr),
+
+                  Column(
+                    children: [
+                      CustomInkWellWidget(
+                        child: widget.MenuItem(
+                          image: Images.logOut,
+                          title: 'logout'.tr,
+                        ),
+                        onTap: () =>
+                            Get.find<ProfileController>().logOut(context),
+                      ),
+                      const SizedBox(height: Dimensions.paddingSizeLarge),
+                    ],
+                  ),
                 ],
-                ),
-
-                ProfileHeader(title: 'support'.tr),
-
-                Column(children: [
-                  if(((splashController.configModel!.companyEmail != null) || (splashController.configModel!.companyPhone != null)))
-                    CustomInkWellWidget(
-                      child: widget.MenuItem(image: Images.supportLogo,title: '24_support'.tr),
-                      onTap: () => Get.toNamed(RouteHelper.getSupportRoute()),
-                    ),
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.questionLogo, title: 'faq'.tr),
-                    onTap:()=> Get.toNamed(RouteHelper.faq),
-                  )
-                ],),
-
-                ProfileHeader(title: 'policies'.tr),
-
-                Column(children: [
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.aboutUs,title: 'about_us'.tr),
-                    onTap:()=> Get.toNamed(RouteHelper.aboutUs),
-                  ),
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.terms,title: 'terms'.tr),
-                    onTap:()=> Get.toNamed(RouteHelper.terms),
-                  ),
-
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.privacy, title: 'privacy_policy'.tr),
-                    onTap:()=> Get.toNamed(RouteHelper.privacy),
-                  ),
-                ],),
-
-                ProfileHeader(title:'account'.tr),
-
-                Column( children: [
-                  CustomInkWellWidget(
-                    child: widget.MenuItem(image: Images.logOut,title: 'logout'.tr),
-                    onTap:() => Get.find<ProfileController>().logOut(context),
-                  ),
-                  const SizedBox(height: Dimensions.paddingSizeLarge),
-                ],)
-              ],
+              ),
             ),
-          ),
-        );
-      },)
-
+          );
+        },
+      ),
     );
   }
 }
-
-
-
-

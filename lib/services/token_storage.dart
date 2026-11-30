@@ -31,6 +31,9 @@ class TokenStorage {
     return v == null ? null : int.tryParse(v);
   }
 
+  static Future<void> clearUserId(UserRole role) =>
+      _storage.delete(key: '${role.name}_user_id');
+
   static Future<void> clearRole(UserRole role) async {
     await _storage.delete(key: '${role.name}_auth_token');
     await _storage.delete(key: '${role.name}_fcm_token');

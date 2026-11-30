@@ -31,7 +31,8 @@ class CashierProfileScreen extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      controller.sessionInfoError ?? 'cashier_session_no_details'.tr,
+                      controller.sessionInfoError ??
+                          'cashier_session_no_details'.tr,
                       textAlign: TextAlign.center,
                       style: rubikRegular,
                     ),
@@ -52,15 +53,41 @@ class CashierProfileScreen extends StatelessWidget {
             if (info.cashierCode?.isNotEmpty == true)
               ('cashier_id'.tr, info.cashierCode!, Icons.badge_outlined),
             if (info.terminalName?.isNotEmpty == true)
-              ('terminal_name'.tr, info.terminalName!, Icons.point_of_sale_outlined),
+              (
+                'terminal_name'.tr,
+                info.terminalName!,
+                Icons.point_of_sale_outlined,
+              ),
             if (info.merchantName?.isNotEmpty == true)
               ('merchant_name'.tr, info.merchantName!, Icons.store_outlined),
             if (info.branchName?.isNotEmpty == true)
               ('branch'.tr, info.branchName!, Icons.location_on_outlined),
           ];
-          final extraFields = info.displayFields
-              .where((field) => field.value != displayName)
-              .toList();
+          const summaryKeys = {
+            'cashiername',
+            'fullname',
+            'username',
+            'cashiercode',
+            'code',
+            'id',
+            'terminalname',
+            'terminalnumber',
+            'terminalid',
+            'merchantname',
+            'companyname',
+            'storename',
+            'branchname',
+            'branch',
+            'city',
+          };
+          final extraFields = info.displayFields.where((field) {
+            final normalizedKey = field.key.toLowerCase().replaceAll(
+              RegExp(r'[^a-z0-9]'),
+              '',
+            );
+            return field.value != displayName &&
+                !summaryKeys.contains(normalizedKey);
+          }).toList();
 
           return RefreshIndicator(
             onRefresh: controller.retrySessionInfo,
@@ -68,6 +95,36 @@ class CashierProfileScreen extends StatelessWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
+                if (controller.sessionInfoError != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            controller.sessionInfoError!,
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: controller.retrySessionInfo,
+                          child: Text('retry'.tr),
+                        ),
+                      ],
+                    ),
+                  ),
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -79,21 +136,32 @@ class CashierProfileScreen extends StatelessWidget {
                       const CircleAvatar(
                         radius: 30,
                         backgroundColor: Colors.white24,
-                        child: Icon(Icons.person_rounded, color: Colors.white, size: 32),
+                        child: Icon(
+                          Icons.person_rounded,
+                          color: Colors.white,
+                          size: 32,
+                        ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('cashier'.tr,
-                                style: rubikRegular.copyWith(color: Colors.white70)),
+                            Text(
+                              'cashier'.tr,
+                              style: rubikRegular.copyWith(
+                                color: Colors.white70,
+                              ),
+                            ),
                             const SizedBox(height: 4),
                             Text(
                               displayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: rubikBold.copyWith(color: Colors.white, fontSize: 20),
+                              style: rubikBold.copyWith(
+                                color: Colors.white,
+                                fontSize: 20,
+                              ),
                             ),
                           ],
                         ),
@@ -124,7 +192,10 @@ class CashierProfileScreen extends StatelessWidget {
                   ),
                 if (extraFields.isNotEmpty) ...[
                   const SizedBox(height: 20),
-                  Text('بيانات الجلسة', style: rubikBold.copyWith(fontSize: 16)),
+                  Text(
+                    'بيانات الجلسة',
+                    style: rubikBold.copyWith(fontSize: 16),
+                  ),
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -137,10 +208,14 @@ class CashierProfileScreen extends StatelessWidget {
                         for (var i = 0; i < extraFields.length; i++) ...[
                           ListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: Text(extraFields[i].key, style: rubikRegular),
+                            title: Text(
+                              extraFields[i].key,
+                              style: rubikRegular,
+                            ),
                             trailing: ConstrainedBox(
                               constraints: BoxConstraints(
-                                maxWidth: MediaQuery.sizeOf(context).width * 0.48,
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * 0.48,
                               ),
                               child: Text(
                                 extraFields[i].value,

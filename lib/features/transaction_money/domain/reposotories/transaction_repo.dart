@@ -1,4 +1,4 @@
-
+import 'package:get/get.dart';
 import 'package:get/get_connect/http/src/response/response.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:six_cash/data/api/api_client.dart';
@@ -10,9 +10,8 @@ class TransactionRepo {
 
   TransactionRepo({required this.apiClient, required this.sharedPreferences});
 
-
-  Future<Response>  getPurposeListApi() async {
-    return await apiClient.getData(AppConstants.customerPurposeUrl );
+  Future<Response> getPurposeListApi() async {
+    return await apiClient.getData(AppConstants.customerPurposeUrl);
   }
 
   Future<Response> sendMoneyApi({
@@ -46,21 +45,26 @@ class TransactionRepo {
       AppConstants.customerSendMoney,
       body,
       headers: headers.isNotEmpty ? headers : null,
+      sensitive: true,
     );
   }
 
   Future<Response> createSmsTransferApi({
     required String? phoneNumber,
     required double amount,
-    required String? pin,
     required String currencyCode,
     String? note,
     required String idempotencyKey,
   }) async {
+    if (!AppConstants.smsTransfersEnabled) {
+      return Response(
+        statusCode: 503,
+        statusText: 'sms_secure_gateway_not_configured'.tr,
+      );
+    }
     final Map<String, dynamic> body = {
       'phone': phoneNumber,
       'amount': amount,
-      'pin': pin,
       'currency_code': currencyCode,
       'idempotency_key': idempotencyKey,
     };
@@ -71,6 +75,7 @@ class TransactionRepo {
       AppConstants.customerSmsTransfers,
       body,
       headers: {'Idempotency-Key': idempotencyKey},
+      sensitive: true,
     );
   }
 
@@ -90,17 +95,23 @@ class TransactionRepo {
         .replaceAll(' ', '')
         .replaceAll('-', '')
         .trim();
-    final Map<String, dynamic> body = {
-      'phone': cleanPhone,
-      'amount': amount,
-    };
+    final Map<String, dynamic> body = {'phone': cleanPhone, 'amount': amount};
     if (note != null && note.isNotEmpty) {
       body['note'] = note;
     }
     return await apiClient.postData(AppConstants.customerRequestMoney, body);
   }
-  Future<Response>  cashOutApi({required String? phoneNumber, required double amount, required String? pin}) async {
-    return await apiClient.postData(AppConstants.customerCashOut, {'phone' : phoneNumber, 'amount' : amount, 'pin' : pin});
+
+  Future<Response> cashOutApi({
+    required String? phoneNumber,
+    required double amount,
+    required String? pin,
+  }) async {
+    return await apiClient.postData(AppConstants.customerCashOut, {
+      'phone': phoneNumber,
+      'amount': amount,
+      'pin': pin,
+    });
   }
 
   // Future<Response>  checkCustomerNumber({required String phoneNumber}) async {
@@ -109,7 +120,6 @@ class TransactionRepo {
   // Future<Response>  checkAgentNumber({required String phoneNumber}) async {
   //   return await apiClient.postData(AppConstants.checkAgentUri, {'phone' : phoneNumber});
   // }
-
 
   // List<ContactModel>? getRecentList({required String? type})  {
   //   String? recent = '';
@@ -152,11 +162,9 @@ class TransactionRepo {
     return await apiClient.getData(AppConstants.withdrawMethodList);
   }
 
-  Future<Response>  withdrawRequest({required Map<String, String?>? placeBody}) async {
+  Future<Response> withdrawRequest({
+    required Map<String, String?>? placeBody,
+  }) async {
     return await apiClient.postData(AppConstants.withdrawRequest, placeBody);
   }
-
-
-
-
 }

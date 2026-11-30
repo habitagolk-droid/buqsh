@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:six_cash/data/api/api_client.dart';
+import 'package:six_cash/data/local/offline_snapshot_store.dart';
 import 'package:six_cash/features/auth/domain/models/user_short_data_model.dart';
 import 'package:six_cash/services/fcm_service.dart';
 import 'package:six_cash/services/token_storage.dart';
@@ -14,7 +15,8 @@ import 'package:six_cash/util/app_constants.dart';
 class AuthRepo extends GetxService{
    final ApiClient apiClient;
   final SharedPreferences sharedPreferences;
-  AuthRepo({required this.apiClient, required this.sharedPreferences});
+  final OfflineSnapshotStore? offlineSnapshotStore;
+  AuthRepo({required this.apiClient, required this.sharedPreferences, this.offlineSnapshotStore});
 
 
   Future<Response> checkPhoneNumber({String? phoneNumber}) async {
@@ -92,6 +94,7 @@ class AuthRepo extends GetxService{
      await FcmService.clearForRole(role, authToken: await TokenStorage.getAuthToken(role));
     final response = await apiClient.postData(AppConstants.customerLogoutUri,{});
     if (response.statusCode == 200) {
+      await _clearOfflineSnapshots(role);
       await TokenStorage.clearRole(role);
       await sharedPreferences.remove(AppConstants.activeRoleKey);
       await sharedPreferences.remove(AppConstants.token);
@@ -106,6 +109,7 @@ class AuthRepo extends GetxService{
   }
 
   Future<void> logoutOffline() async {
+    await _clearOfflineSnapshots(UserRole.customer);
     await TokenStorage.clearRole(UserRole.customer);
     await sharedPreferences.remove(AppConstants.token);
     await sharedPreferences.remove(AppConstants.activeRoleKey);
@@ -116,6 +120,20 @@ class AuthRepo extends GetxService{
     await sharedPreferences.remove(AppConstants.offlineLoginVerifiedAt);
     await sharedPreferences.remove(AppConstants.offlineLoginAttempts);
     await sharedPreferences.remove(AppConstants.offlineLoginLockedUntil);
+  }
+
+  Future<void> _clearOfflineSnapshots(UserRole role) async {
+    try {
+      final userId = await TokenStorage.getUserId(role);
+      if (userId != null) {
+        await offlineSnapshotStore?.clearUserSnapshots(
+          userId: userId,
+          role: role.name,
+        );
+      }
+    } catch (e) {
+      debugPrint('Error clearing local offline snapshots: $e');
+    }
   }
 
   Future<Response> updateProfile(Map<String,String> profileInfo, List<MultipartBody> multipartBody) async {

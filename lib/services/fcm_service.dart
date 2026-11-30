@@ -22,8 +22,14 @@ class FcmService {
     return 'Bearer $normalized';
   }
 
+  static Future<bool> _isOfflineSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(AppConstants.offlineSession) ?? false;
+  }
+
   /// استدعها بعد كل login ناجح
   static Future<bool> syncForRole(UserRole role) async {
+    if (await _isOfflineSession()) return false;
     try {
       final fcm = await FirebaseMessaging.instance.getToken();
       if (fcm == null) return false;
@@ -62,6 +68,7 @@ class FcmService {
 
   /// Clears the device token from the account before its session is discarded.
   static Future<bool> clearForRole(UserRole role, {String? authToken}) async {
+    if (await _isOfflineSession()) return false;
     try {
       final auth = authToken ?? await TokenStorage.getAuthToken(role);
       if (auth == null || auth.trim().isEmpty) return false;

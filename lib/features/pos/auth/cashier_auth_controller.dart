@@ -7,12 +7,12 @@ import 'package:six_cash/features/pos/auth/cashier_login_response.dart';
 import 'package:six_cash/features/pos/auth/cashier_session_info.dart';
 import 'package:six_cash/features/pos/screens/cashier_home_screen.dart';
 import 'package:six_cash/helper/route_helper.dart';
-import 'package:six_cash/services/fcm_service.dart';
 
 class CashierAuthController extends GetxController {
   final CashierAuthRepo authRepo;
+  final void Function()? onLoginSuccess;
 
-  CashierAuthController({required this.authRepo});
+  CashierAuthController({required this.authRepo, this.onLoginSuccess});
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -82,7 +82,7 @@ class CashierAuthController extends GetxController {
         return false;
       }
 
-      await FcmService.clearOtherRoles(UserRole.cashier);
+      await authRepo.clearOtherRolesFcmTokens();
       await authRepo.saveToken(credentials.token);
 
       // ⭐ حفظ الدور النشط + مزامنة FCM للكاشير بعد login ناجح
@@ -91,7 +91,11 @@ class CashierAuthController extends GetxController {
 
       _isSessionReady = true;
       update();
-      Get.offAll(const CashierHomeScreen());
+      if (onLoginSuccess != null) {
+        onLoginSuccess!();
+      } else {
+        Get.offAll(const CashierHomeScreen());
+      }
       return true;
     } on FormatException {
       _errorMessage = 'cashier_response_invalid'.tr;

@@ -30,6 +30,7 @@ import 'package:six_cash/features/transaction_money/domain/reposotories/contact_
 import 'package:six_cash/features/verification/controllers/verification_controller.dart';
 import 'package:six_cash/features/home/controllers/websitelink_controller.dart';
 import 'package:six_cash/data/api/api_client.dart';
+import 'package:six_cash/data/local/offline_snapshot_store.dart';
 import 'package:six_cash/features/add_money/domain/reposotories/add_money_repo.dart';
 import 'package:six_cash/features/auth/domain/reposotories/auth_repo.dart';
 import 'package:six_cash/features/home/domain/reposotories/banner_repo.dart';
@@ -75,6 +76,14 @@ Future<Map<String, Map<String, String>>> init() async {
       deiceInfo: Get.find(),
     ),
   );
+  Get.lazyPut<OfflineSnapshotStore>(
+    () => EncryptedOfflineSnapshotStore(
+      keyManager: SnapshotEncryptionKeyManager(
+        keyStore: FlutterSecureSnapshotKeyStore(),
+      ),
+    ),
+    fenix: true,
+  );
 
   // Repository
   Get.lazyPut(
@@ -84,9 +93,12 @@ Future<Map<String, Map<String, String>>> init() async {
     () => TransactionRepo(apiClient: Get.find(), sharedPreferences: Get.find()),
   );
   Get.lazyPut(
-    () => AuthRepo(apiClient: Get.find(), sharedPreferences: Get.find()),
+    () => AuthRepo(
+      apiClient: Get.find(),
+      sharedPreferences: Get.find(),
+      offlineSnapshotStore: Get.find(),
+    ),
   );
-  Get.lazyPut(() => ProfileRepo(apiClient: Get.find()));
   Get.lazyPut(() => ProfileRepo(apiClient: Get.find()));
   Get.lazyPut(() => WebsiteLinkRepo(apiClient: Get.find()));
   Get.lazyPut(() => BannerRepo(apiClient: Get.find()));
@@ -117,12 +129,20 @@ Future<Map<String, Map<String, String>>> init() async {
   );
   Get.lazyPut(() => AddMoneyController(addMoneyRepo: Get.find()));
   Get.lazyPut(() => NotificationController(notificationRepo: Get.find()));
-  Get.lazyPut(() => ProfileController(profileRepo: Get.find()));
+  Get.lazyPut(
+    () => ProfileController(
+      profileRepo: Get.find(),
+      offlineSnapshotStore: Get.find(),
+    ),
+  );
   Get.lazyPut(() => FaqController(faqrepo: Get.find()));
   Get.lazyPut(() => BottomSliderController());
 
   Get.lazyPut(() => MenuItemController());
-  Get.lazyPut(() => AuthController(authRepo: Get.find()));
+  Get.lazyPut(
+    () =>
+        AuthController(authRepo: Get.find(), offlineSnapshotStore: Get.find()),
+  );
   Get.lazyPut(() => HomeController());
   Get.lazyPut(() => CreateAccountController());
   Get.lazyPut(() => VerificationController());
@@ -140,7 +160,12 @@ Future<Map<String, Map<String, String>>> init() async {
   Get.lazyPut(() => KycVerifyController(kycVerifyRepo: Get.find()));
   Get.lazyPut(() => OnBoardingController());
   Get.lazyPut(() => ContactController(contactRepo: Get.find()));
-  Get.lazyPut(() => WalletController(walletRepo: Get.find()));
+  Get.lazyPut(
+    () => WalletController(
+      walletRepo: Get.find(),
+      offlineSnapshotStore: Get.find(),
+    ),
+  );
   Get.lazyPut(() => PosController(posApiService: Get.find()));
   Get.put(CashierAuthController(authRepo: Get.find()), permanent: true);
   Get.lazyPut(() => CashierWalletController(authRepo: Get.find()));

@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -14,6 +13,7 @@ import 'package:six_cash/features/splash/controllers/splash_controller.dart';
 import 'package:six_cash/features/verification/controllers/verification_controller.dart';
 import 'package:six_cash/data/api/api_checker.dart';
 import 'package:six_cash/data/api/api_client.dart';
+import 'package:six_cash/data/local/offline_snapshot_store.dart';
 import 'package:six_cash/common/models/signup_body_model.dart';
 import 'package:six_cash/common/models/response_model.dart';
 import 'package:six_cash/features/auth/domain/models/user_short_data_model.dart';
@@ -26,76 +26,86 @@ import 'package:six_cash/services/token_storage.dart';
 
 class AuthController extends GetxController implements GetxService {
   final AuthRepo authRepo;
-  AuthController({required this.authRepo}) {
+  final OfflineSnapshotStore? offlineSnapshotStore;
+  AuthController({required this.authRepo, this.offlineSnapshotStore}) {
     _biometric = authRepo.isBiometricEnabled();
     checkBiometricSupport();
   }
 
-    bool _isLoading = false;
-    bool _isVerifying = false;
-    bool _biometric = true;
-    bool _isBiometricSupported = false;
-    bool _isAuthenticating = false;
-    List<BiometricType> _bioList = [];
-    List<BiometricType> get bioList => _bioList;
+  bool _isLoading = false;
+  bool _isVerifying = false;
+  bool _biometric = true;
+  bool _isBiometricSupported = false;
+  bool _isAuthenticating = false;
+  List<BiometricType> _bioList = [];
+  List<BiometricType> get bioList => _bioList;
 
-    bool get isLoading => _isLoading;
-    bool get isVerifying => _isVerifying;
-    bool get biometric => _biometric;
-    bool get isBiometricSupported => _isBiometricSupported;
-    bool get isAuthenticating => _isAuthenticating;
+  bool get isLoading => _isLoading;
+  bool get isVerifying => _isVerifying;
+  bool get biometric => _biometric;
+  bool get isBiometricSupported => _isBiometricSupported;
+  bool get isAuthenticating => _isAuthenticating;
+  bool get isOfflineSession => authRepo.apiClient.isOfflineSession;
 
-    Future<bool> canUseBiometrics() async {
-      try {
-        final LocalAuthentication bioAuth = LocalAuthentication();
-        return (await bioAuth.canCheckBiometrics || await bioAuth.isDeviceSupported());
-      } catch (_) {
-        return false;
-      }
-    }
-
-    Future<void> updatePin(String pin) async {
-      await authRepo.writeSecureData(AppConstants.biometricPin, pin);
-    }
-
-    Future<bool> setBiometric(bool isActive, {String? customPin}) async {
-      final String? pin = customPin ?? Get.find<BottomSliderController>().pin;
-      if (pin == null || pin.trim().isEmpty) {
-        showCustomSnackBarHelper('please_enter_your_valid_pin'.tr, isError: true);
-        return false;
-      }
-      final response = await Get.find<ProfileController>().pinVerify(getPin: pin, isUpdateTwoFactor: false);
-      if (response.statusCode == 200 && response.body != null) {
-        _biometric = isActive;
-        await authRepo.setBiometric(isActive);
-        if (isActive && pin.isNotEmpty) {
-          await authRepo.writeSecureData(AppConstants.biometricPin, pin);
-        } else if (!isActive) {
-          await removeBiometricPin();
-        }
-        await checkBiometricSupport();
-        Get.back(closeOverlays: true);
-        update();
-        showCustomSnackBarHelper(
-          isActive ? 'biometric_enabled_successfully'.tr : 'biometric_disabled_successfully'.tr,
-          isError: false,
-        );
-        return true;
-      }
+  Future<bool> canUseBiometrics() async {
+    try {
+      final LocalAuthentication bioAuth = LocalAuthentication();
+      return (await bioAuth.canCheckBiometrics ||
+          await bioAuth.isDeviceSupported());
+    } catch (_) {
       return false;
     }
+  }
+
+  Future<void> updatePin(String pin) async {
+    await authRepo.writeSecureData(AppConstants.biometricPin, pin);
+  }
+
+  Future<bool> setBiometric(bool isActive, {String? customPin}) async {
+    final String? pin = customPin ?? Get.find<BottomSliderController>().pin;
+    if (pin == null || pin.trim().isEmpty) {
+      showCustomSnackBarHelper('please_enter_your_valid_pin'.tr, isError: true);
+      return false;
+    }
+    final response = await Get.find<ProfileController>().pinVerify(
+      getPin: pin,
+      isUpdateTwoFactor: false,
+    );
+    if (response.statusCode == 200 && response.body != null) {
+      _biometric = isActive;
+      await authRepo.setBiometric(isActive);
+      if (isActive && pin.isNotEmpty) {
+        await authRepo.writeSecureData(AppConstants.biometricPin, pin);
+      } else if (!isActive) {
+        await removeBiometricPin();
+      }
+      await checkBiometricSupport();
+      Get.back(closeOverlays: true);
+      update();
+      showCustomSnackBarHelper(
+        isActive
+            ? 'biometric_enabled_successfully'.tr
+            : 'biometric_disabled_successfully'.tr,
+        isError: false,
+      );
+      return true;
+    }
+    return false;
+  }
 
   Future<String> biometricPin() async {
-      return await  authRepo.readSecureData(AppConstants.biometricPin);
+    return await authRepo.readSecureData(AppConstants.biometricPin);
   }
 
   Future<void> removeBiometricPin() async {
-    return await  authRepo.deleteSecureData(AppConstants.biometricPin);
+    return await authRepo.deleteSecureData(AppConstants.biometricPin);
   }
 
   void checkBiometricWithPin() async {
-    if(_biometric && (await biometricPin() == ''))  {
-      authRepo.setBiometric(false).then((value) => _biometric = authRepo.isBiometricEnabled());
+    if (_biometric && (await biometricPin() == '')) {
+      authRepo
+          .setBiometric(false)
+          .then((value) => _biometric = authRepo.isBiometricEnabled());
     }
   }
 
@@ -136,11 +146,15 @@ class AuthController extends GetxController implements GetxService {
     if (_isAuthenticating) return;
 
     final LocalAuthentication bioAuth = LocalAuthentication();
-    _isBiometricSupported = await bioAuth.canCheckBiometrics || await bioAuth.isDeviceSupported();
+    _isBiometricSupported =
+        await bioAuth.canCheckBiometrics || await bioAuth.isDeviceSupported();
 
     if (!_isBiometricSupported) {
       if (fromUserInteraction) {
-        showCustomSnackBarHelper('device_not_support_biometric'.tr, isError: true);
+        showCustomSnackBarHelper(
+          'device_not_support_biometric'.tr,
+          isError: true,
+        );
       }
       return;
     }
@@ -177,7 +191,11 @@ class AuthController extends GetxController implements GetxService {
           ),
         );
         if (didAuthenticate) {
-          login(code: user?.countryCode, phone: user?.phone, password: storedPin);
+          login(
+            code: user?.countryCode,
+            phone: user?.phone,
+            password: storedPin,
+          );
         }
       } catch (e) {
         debugPrint('Biometric authentication error: $e');
@@ -191,7 +209,8 @@ class AuthController extends GetxController implements GetxService {
       _isAuthenticating = true;
       try {
         final bool didAuthenticate = await bioAuth.authenticate(
-          localizedReason: 'please_authenticate_to_easy_access_for_next_time'.tr,
+          localizedReason:
+              'please_authenticate_to_easy_access_for_next_time'.tr,
           options: const AuthenticationOptions(
             stickyAuth: true,
             biometricOnly: false,
@@ -229,135 +248,158 @@ class AuthController extends GetxController implements GetxService {
     }
   }
 
-  Future<Response> checkPhone(String phone) async{
-      _isLoading = true;
-      update();
-      Response response = await authRepo.checkPhoneNumber(phoneNumber: phone);
+  Future<Response> checkPhone(String phone) async {
+    _isLoading = true;
+    update();
+    Response response = await authRepo.checkPhoneNumber(phoneNumber: phone);
 
-      if(response.statusCode == 200){
-        if(!Get.find<SplashController>().configModel!.phoneVerification!) {
-          requestCameraPermission(fromEditProfile: false);
-        }else if(response.body['otp'] == "active"){
-         Get.find<VerificationController>().startTimer();
-         Get.toNamed(RouteHelper.getVerifyRoute());
-        }else{
-          showCustomSnackBarHelper(response.body['message']);
-        }
-
+    if (response.statusCode == 200) {
+      if (!Get.find<SplashController>().configModel!.phoneVerification!) {
+        requestCameraPermission(fromEditProfile: false);
+      } else if (response.body['otp'] == "active") {
+        Get.find<VerificationController>().startTimer();
+        Get.toNamed(RouteHelper.getVerifyRoute());
+      } else {
+        showCustomSnackBarHelper(response.body['message']);
       }
-      else if(response.statusCode == 403 && response.body['user_type'] == 'customer'){
+    } else if (response.statusCode == 403 &&
+        response.body['user_type'] == 'customer') {
+      PhoneNumber phoneNumber = PhoneNumber.parse(phone);
+      String numberWithCountryCode = phoneNumber.international;
 
-        PhoneNumber phoneNumber = PhoneNumber.parse(phone);
-        String numberWithCountryCode = phoneNumber.international;
+      String? countryCode = phoneNumber.countryCode;
+      String? nationalNumber = numberWithCountryCode.replaceAll(
+        countryCode,
+        '',
+      );
 
-        String? countryCode = phoneNumber.countryCode;
-        String? nationalNumber = numberWithCountryCode.replaceAll(countryCode, '');
-
-        authRepo.setBiometric(false);
-        Get.offNamed(RouteHelper.getLoginRoute(countryCode: countryCode,phoneNumber: nationalNumber));
-
-      }
-      else{
-        ApiChecker.checkApi(response);
-      }
-      _isLoading = false;
-      update();
-      return response;
+      authRepo.setBiometric(false);
+      Get.offNamed(
+        RouteHelper.getLoginRoute(
+          countryCode: countryCode,
+          phoneNumber: nationalNumber,
+        ),
+      );
+    } else {
+      ApiChecker.checkApi(response);
     }
-
+    _isLoading = false;
+    update();
+    return response;
+  }
 
   Future<void> requestCameraPermission({required bool fromEditProfile}) async {
     var serviceStatus = await Permission.camera.status;
 
-    if(serviceStatus.isGranted && GetPlatform.isAndroid){
-      Get.offNamed(RouteHelper.getSelfieRoute(fromEditProfile: fromEditProfile));
-    }else{
-      if(GetPlatform.isIOS){
-        Get.offNamed(RouteHelper.getSelfieRoute(fromEditProfile: fromEditProfile));
-      }else{
+    if (serviceStatus.isGranted && GetPlatform.isAndroid) {
+      Get.offNamed(
+        RouteHelper.getSelfieRoute(fromEditProfile: fromEditProfile),
+      );
+    } else {
+      if (GetPlatform.isIOS) {
+        Get.offNamed(
+          RouteHelper.getSelfieRoute(fromEditProfile: fromEditProfile),
+        );
+      } else {
         final status = await Permission.camera.request();
         if (status == PermissionStatus.granted) {
-          Get.offNamed(RouteHelper.getSelfieRoute(fromEditProfile: fromEditProfile));
+          Get.offNamed(
+            RouteHelper.getSelfieRoute(fromEditProfile: fromEditProfile),
+          );
         } else if (status == PermissionStatus.denied) {
-          Get.find<CameraScreenController>().showDeniedDialog(fromEditProfile: fromEditProfile);
+          Get.find<CameraScreenController>().showDeniedDialog(
+            fromEditProfile: fromEditProfile,
+          );
         } else if (status == PermissionStatus.permanentlyDenied) {
-          Get.find<CameraScreenController>().showPermanentlyDeniedDialog(fromEditProfile: fromEditProfile);
+          Get.find<CameraScreenController>().showPermanentlyDeniedDialog(
+            fromEditProfile: fromEditProfile,
+          );
         }
       }
-
     }
   }
 
-    //Phone Number verification
-  Future<ResponseModel> phoneVerify(String phoneNumber,String otp) async{
+  //Phone Number verification
+  Future<ResponseModel> phoneVerify(String phoneNumber, String otp) async {
     _isLoading = true;
     update();
-    Response response = await authRepo.verifyPhoneNumber(phoneNumber: phoneNumber, otp: otp);
+    Response response = await authRepo.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      otp: otp,
+    );
 
     ResponseModel responseModel;
-    if(response.statusCode == 200){
+    if (response.statusCode == 200) {
       responseModel = ResponseModel(true, response.body["message"]);
       Get.find<VerificationController>().cancelTimer();
       showCustomSnackBarHelper(responseModel.message, isError: false);
       requestCameraPermission(fromEditProfile: false);
-    }
-    else{
-      responseModel = ResponseModel(false, response.body['errors'][0]['message']);
-      showCustomSnackBarHelper(
-          responseModel.message,
-          isError: true);
+    } else {
+      responseModel = ResponseModel(
+        false,
+        response.body['errors'][0]['message'],
+      );
+      showCustomSnackBarHelper(responseModel.message, isError: true);
     }
     _isLoading = false;
     update();
     return responseModel;
   }
 
-
   // registration ..
-  Future<Response> registration(SignUpBodyModel signUpBody,List<MultipartBody> multipartBody) async{
-      _isLoading = true;
-      update();
+  Future<Response> registration(
+    SignUpBodyModel signUpBody,
+    List<MultipartBody> multipartBody,
+  ) async {
+    _isLoading = true;
+    update();
 
-      Map<String, String> allCustomerInfo = {
-        'f_name': signUpBody.fName ?? '',
-        'l_name': signUpBody.lName ?? '',
-        'phone': signUpBody.phone!,
-        'dial_country_code': signUpBody.dialCountryCode!,
-        'password': signUpBody.password!,
-        'gender': signUpBody.gender!,
-        'occupation': signUpBody.occupation ?? '',
-      };
-      if(signUpBody.otp != null) {
-        allCustomerInfo.addAll({'otp': signUpBody.otp!});
-      }
-      if(signUpBody.email != '') {
-        allCustomerInfo.addAll({'email': signUpBody.email!});
-      }
+    Map<String, String> allCustomerInfo = {
+      'f_name': signUpBody.fName ?? '',
+      'l_name': signUpBody.lName ?? '',
+      'phone': signUpBody.phone!,
+      'dial_country_code': signUpBody.dialCountryCode!,
+      'password': signUpBody.password!,
+      'gender': signUpBody.gender!,
+      'occupation': signUpBody.occupation ?? '',
+    };
+    if (signUpBody.otp != null) {
+      allCustomerInfo.addAll({'otp': signUpBody.otp!});
+    }
+    if (signUpBody.email != '') {
+      allCustomerInfo.addAll({'email': signUpBody.email!});
+    }
 
-      Response response = await authRepo.registration(allCustomerInfo, multipartBody);
+    Response response = await authRepo.registration(
+      allCustomerInfo,
+      multipartBody,
+    );
 
-      if (response.statusCode == 200) {
-        Get.find<CameraScreenController>().removeImage();
+    if (response.statusCode == 200) {
+      Get.find<CameraScreenController>().removeImage();
 
-        await setUserData(UserShortDataModel(
+      await setUserData(
+        UserShortDataModel(
           countryCode: signUpBody.dialCountryCode,
           phone: signUpBody.phone,
-          name: '${signUpBody.fName} ${signUpBody.lName}'
-        ));
+          name: '${signUpBody.fName} ${signUpBody.lName}',
+        ),
+      );
 
-        Get.offAllNamed(RouteHelper.getWelcomeRoute(
-          countryCode: signUpBody.dialCountryCode,phoneNumber: signUpBody.phone,
+      Get.offAllNamed(
+        RouteHelper.getWelcomeRoute(
+          countryCode: signUpBody.dialCountryCode,
+          phoneNumber: signUpBody.phone,
           password: signUpBody.password,
-        ));
-
-      } else {
-        ApiChecker.checkApi(response);
-      }
-      _isLoading = false;
-      update();
-      return response;
+        ),
+      );
+    } else {
+      ApiChecker.checkApi(response);
+    }
+    _isLoading = false;
+    update();
+    return response;
   }
-
 
   String _normalizeOfflinePhone(String value) =>
       value.replaceAll(RegExp(r'[^0-9]'), '');
@@ -372,6 +414,10 @@ class AuthController extends GetxController implements GetxService {
     final prefs = authRepo.sharedPreferences;
     final now = DateTime.now().millisecondsSinceEpoch;
     try {
+      if (!authRepo.apiClient.supportsOfflineMode) {
+        showCustomSnackBarHelper('offline_mode_mobile_only'.tr, isError: true);
+        return false;
+      }
       if (await authRepo.apiClient.isApiServerReachable()) {
         showCustomSnackBarHelper(
           'offline_login_requires_no_network'.tr,
@@ -379,7 +425,8 @@ class AuthController extends GetxController implements GetxService {
         );
         return false;
       }
-      final lockedUntil = prefs.getInt(AppConstants.offlineLoginLockedUntil) ?? 0;
+      final lockedUntil =
+          prefs.getInt(AppConstants.offlineLoginLockedUntil) ?? 0;
       if (lockedUntil > now) {
         showCustomSnackBarHelper('offline_login_locked'.tr, isError: true);
         return false;
@@ -391,18 +438,26 @@ class AuthController extends GetxController implements GetxService {
       final cachedCode = _normalizeOfflinePhone(cachedUser?.countryCode ?? '');
       final enteredCode = _normalizeOfflinePhone(code ?? '');
       final verifiedAt = prefs.getInt(AppConstants.offlineLoginVerifiedAt) ?? 0;
-      final isRecentLogin = verifiedAt > 0 &&
+      final isRecentLogin =
+          verifiedAt > 0 &&
           now - verifiedAt <= const Duration(days: 30).inMilliseconds;
       final isCustomer =
           prefs.getString(AppConstants.activeRoleKey) == UserRole.customer.name;
-      final identityMatches = enteredPhone.isNotEmpty &&
+      final identityMatches =
+          enteredPhone.isNotEmpty &&
           enteredPhone == cachedPhone &&
           (cachedCode.isEmpty || enteredCode == cachedCode);
-      final savedPin = await authRepo.readSecureData(AppConstants.offlineLoginPin);
+      final savedPin = await authRepo.readSecureData(
+        AppConstants.offlineLoginPin,
+      );
 
-      if (!isCustomer || !isRecentLogin || !identityMatches ||
-          savedPin.isEmpty || savedPin != pin) {
-        final attempts = (prefs.getInt(AppConstants.offlineLoginAttempts) ?? 0) + 1;
+      if (!isCustomer ||
+          !isRecentLogin ||
+          !identityMatches ||
+          savedPin.isEmpty ||
+          savedPin != pin) {
+        final attempts =
+            (prefs.getInt(AppConstants.offlineLoginAttempts) ?? 0) + 1;
         if (attempts >= 5) {
           await prefs.setInt(AppConstants.offlineLoginAttempts, 0);
           await prefs.setInt(
@@ -433,12 +488,85 @@ class AuthController extends GetxController implements GetxService {
     }
   }
 
-  Future<Response> login({String? code, String? phone, String? password}) async {
+  Future<void> _bindSnapshotIdentity(
+    UserRole role,
+    dynamic user,
+    dynamic responseBody,
+  ) async {
+    try {
+      final rawId = user is Map
+          ? (user['id'] ?? user['user_id'] ?? user['customer_id'])
+          : responseBody is Map
+          ? (responseBody['user_id'] ??
+                responseBody['customer_id'] ??
+                (responseBody['data'] is Map
+                    ? (responseBody['data']['id'] ??
+                          responseBody['data']['user_id'])
+                    : null))
+          : null;
+      final parsedId = int.tryParse(rawId?.toString() ?? '');
+      final userId = parsedId != null && parsedId > 0 ? parsedId : null;
+      final oldUserId = await TokenStorage.getUserId(role);
+
+      if (oldUserId != null && oldUserId != userId) {
+        await offlineSnapshotStore?.clearUserSnapshots(
+          userId: oldUserId,
+          role: role.name,
+        );
+      }
+
+      await TokenStorage.clearUserId(role);
+      if (userId != null) await TokenStorage.saveUserId(role, userId);
+    } catch (e) {
+      debugPrint('Could not bind offline snapshot identity: $e');
+    }
+  }
+
+  /// Checks a transaction PIN locally during an offline session. The PIN is
+  /// never included in an SMS or sent to the API.
+  Future<bool> verifyOfflineTransactionPin(String pin) async {
+    if (!isOfflineSession || pin.length != 4) return false;
+    final prefs = authRepo.sharedPreferences;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final lockedUntil = prefs.getInt(AppConstants.offlineLoginLockedUntil) ?? 0;
+    if (lockedUntil > now) return false;
+
+    final savedPin = await authRepo.readSecureData(
+      AppConstants.offlineLoginPin,
+    );
+    if (savedPin.isNotEmpty && savedPin == pin) {
+      await prefs.remove(AppConstants.offlineLoginAttempts);
+      await prefs.remove(AppConstants.offlineLoginLockedUntil);
+      return true;
+    }
+
+    final attempts = (prefs.getInt(AppConstants.offlineLoginAttempts) ?? 0) + 1;
+    if (attempts >= 5) {
+      await prefs.setInt(AppConstants.offlineLoginAttempts, 0);
+      await prefs.setInt(
+        AppConstants.offlineLoginLockedUntil,
+        now + const Duration(minutes: 30).inMilliseconds,
+      );
+    } else {
+      await prefs.setInt(AppConstants.offlineLoginAttempts, attempts);
+    }
+    return false;
+  }
+
+  Future<Response> login({
+    String? code,
+    String? phone,
+    String? password,
+  }) async {
     await authRepo.apiClient.setOfflineSession(false);
     _isLoading = true;
     update();
 
-    Response response = await authRepo.login(phone: phone, password: password, dialCode: code);
+    Response response = await authRepo.login(
+      phone: phone,
+      password: password,
+      dialCode: code,
+    );
 
     // استخراج بيانات الاستجابة بأمان
     dynamic body = response.body;
@@ -451,7 +579,8 @@ class AuthController extends GetxController implements GetxService {
     // استخراج التوكن من أي صيغة يرسلها الخادم
     String? token;
     if (body is Map) {
-      final rawToken = body['token'] ??
+      final rawToken =
+          body['token'] ??
           (body['data'] is Map ? body['data']['token'] : null) ??
           body['content'] ??
           (body['data'] is Map ? body['data']['content'] : null) ??
@@ -478,17 +607,20 @@ class AuthController extends GetxController implements GetxService {
     }
 
     // شرط النجاح يعتمد حصراً على وجود التوكن ونجاح كود الحالة HTTP
-    final bool isSuccess = (response.statusCode == 200 || response.statusCode == 201) &&
+    final bool isSuccess =
+        (response.statusCode == 200 || response.statusCode == 201) &&
         token != null &&
         token.isNotEmpty;
 
     if (isSuccess) {
       // تحديد الدور: تاجر أم عميل؟
       final user = (body is Map)
-          ? (body['user'] ?? (body['data'] is Map ? body['data']['user'] : null))
+          ? (body['user'] ??
+                (body['data'] is Map ? body['data']['user'] : null))
           : null;
       final isMerchant = user is Map && user['is_merchant'] == true;
       final role = isMerchant ? UserRole.merchant : UserRole.customer;
+      await _bindSnapshotIdentity(role, user, body);
 
       // Detach any previous account from this device before assigning its token.
       await FcmService.clearForRole(
@@ -514,11 +646,17 @@ class AuthController extends GetxController implements GetxService {
           AppConstants.offlineLoginVerifiedAt,
           DateTime.now().millisecondsSinceEpoch,
         );
-        await authRepo.sharedPreferences.remove(AppConstants.offlineLoginAttempts);
-        await authRepo.sharedPreferences.remove(AppConstants.offlineLoginLockedUntil);
+        await authRepo.sharedPreferences.remove(
+          AppConstants.offlineLoginAttempts,
+        );
+        await authRepo.sharedPreferences.remove(
+          AppConstants.offlineLoginLockedUntil,
+        );
       } else {
         await authRepo.deleteSecureData(AppConstants.offlineLoginPin);
-        await authRepo.sharedPreferences.remove(AppConstants.offlineLoginVerifiedAt);
+        await authRepo.sharedPreferences.remove(
+          AppConstants.offlineLoginVerifiedAt,
+        );
       }
       // مزامنة FCM token
       unawaited(authRepo.updateToken(role: role));
@@ -546,7 +684,8 @@ class AuthController extends GetxController implements GetxService {
             msg.trim().isNotEmpty &&
             msg.trim().toLowerCase() != 'success') {
           errorMessage = msg.trim();
-        } else if (body['errors'] is List && (body['errors'] as List).isNotEmpty) {
+        } else if (body['errors'] is List &&
+            (body['errors'] as List).isNotEmpty) {
           final firstError = (body['errors'] as List).first;
           if (firstError is Map && firstError['message'] != null) {
             errorMessage = firstError['message'].toString();
@@ -568,9 +707,7 @@ class AuthController extends GetxController implements GetxService {
     }
   }
 
-
   Future removeUser() async {
-
     _isLoading = true;
     update();
     Get.back();
@@ -580,7 +717,7 @@ class AuthController extends GetxController implements GetxService {
       Get.find<SplashController>().removeSharedData();
       showCustomSnackBarHelper('your_account_remove_successfully'.tr);
       Get.offAllNamed(RouteHelper.getSplashRoute());
-    }else{
+    } else {
       Get.back();
       ApiChecker.checkApi(response);
     }
@@ -588,29 +725,28 @@ class AuthController extends GetxController implements GetxService {
     update();
   }
 
-
-  Future<Response> checkOtp()async{
-      _isLoading = true;
-      update();
-      Response  response = await authRepo.checkOtpApi();
-      if(response.statusCode == 200){
-        _isLoading = false;
-      }else{
-        _isLoading = false;
-        ApiChecker.checkApi(response);
-      }
-      update();
-      return response;
+  Future<Response> checkOtp() async {
+    _isLoading = true;
+    update();
+    Response response = await authRepo.checkOtpApi();
+    if (response.statusCode == 200) {
+      _isLoading = false;
+    } else {
+      _isLoading = false;
+      ApiChecker.checkApi(response);
+    }
+    update();
+    return response;
   }
 
-  Future<Response> verifyOtp(String otp)async{
+  Future<Response> verifyOtp(String otp) async {
     _isVerifying = true;
     update();
-    Response  response = await authRepo.verifyOtpApi(otp: otp);
-    if(response.statusCode == 200){
+    Response response = await authRepo.verifyOtpApi(otp: otp);
+    if (response.statusCode == 200) {
       _isVerifying = false;
       Get.back();
-    }else{
+    } else {
       Get.back();
       ApiChecker.checkApi(response);
       _isVerifying = false;
@@ -619,7 +755,6 @@ class AuthController extends GetxController implements GetxService {
     update();
     return response;
   }
-
 
   Future<Response> logout() async {
     _isLoading = true;
@@ -633,11 +768,9 @@ class AuthController extends GetxController implements GetxService {
     }
     Response response = await authRepo.logout();
     if (response.statusCode == 200) {
-
       Get.offAllNamed(RouteHelper.getSplashRoute());
       _isLoading = false;
-    }
-    else{
+    } else {
       _isLoading = false;
       ApiChecker.checkApi(response);
     }
@@ -645,35 +778,40 @@ class AuthController extends GetxController implements GetxService {
     return response;
   }
 
-  Future<ResponseModel?> otpForForgetPass(String phoneNumber) async{
+  Future<ResponseModel?> otpForForgetPass(String phoneNumber) async {
     _isLoading = true;
     update();
     Response response = await authRepo.forgetPassOtp(phoneNumber: phoneNumber);
     ResponseModel? responseModel;
 
-    if(response.statusCode == 200){
+    if (response.statusCode == 200) {
       _isLoading = false;
       Get.toNamed(RouteHelper.getVerifyRoute(phoneNumber: phoneNumber));
-    }
-    else{
+    } else {
       _isLoading = false;
       ApiChecker.checkApi(response);
-
     }
     update();
     return responseModel;
   }
 
-  Future<Response> verificationForForgetPass(String? phoneNumber, String otp) async{
+  Future<Response> verificationForForgetPass(
+    String? phoneNumber,
+    String otp,
+  ) async {
     _isLoading = true;
     update();
-    Response response = await authRepo.forgetPassVerification(phoneNumber: phoneNumber,otp: otp);
+    Response response = await authRepo.forgetPassVerification(
+      phoneNumber: phoneNumber,
+      otp: otp,
+    );
 
-    if(response.statusCode == 200){
+    if (response.statusCode == 200) {
       _isLoading = false;
-      Get.offNamed(RouteHelper.getFResetPassRoute(phoneNumber: phoneNumber, otp: otp));
-    }
-    else{
+      Get.offNamed(
+        RouteHelper.getFResetPassRoute(phoneNumber: phoneNumber, otp: otp),
+      );
+    } else {
       _isLoading = false;
       ApiChecker.checkApi(response);
     }
@@ -681,11 +819,9 @@ class AuthController extends GetxController implements GetxService {
     return response;
   }
 
-
   String? getAuthToken() {
     return authRepo.getUserToken();
   }
-
 
   bool isLoggedIn() {
     return authRepo.isLoggedIn();
@@ -695,18 +831,19 @@ class AuthController extends GetxController implements GetxService {
     authRepo.removeCustomerToken();
   }
 
-
-
   Future setUserData(UserShortDataModel userData) async {
     await authRepo.setUserData(userData);
   }
-  UserShortDataModel? getUserData(){
+
+  UserShortDataModel? getUserData() {
     UserShortDataModel? userData;
-    if(authRepo.getUserData() != '') {
-      userData = UserShortDataModel.fromJson(jsonDecode(authRepo.getUserData()));
+    if (authRepo.getUserData() != '') {
+      userData = UserShortDataModel.fromJson(
+        jsonDecode(authRepo.getUserData()),
+      );
     }
     return userData;
   }
 
-  void removeUserData()=>  authRepo.removeUserData();
+  void removeUserData() => authRepo.removeUserData();
 }

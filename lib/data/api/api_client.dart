@@ -76,11 +76,20 @@ class ApiClient extends GetxService {
         : 'Bearer $normalizedToken';
   }
 
+  bool get supportsOfflineMode =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   bool get isOfflineSession =>
-      sharedPreferences.getBool(AppConstants.offlineSession) ?? false;
+      supportsOfflineMode &&
+      (sharedPreferences.getBool(AppConstants.offlineSession) ?? false);
 
   Future<void> setOfflineSession(bool enabled) async {
-    await sharedPreferences.setBool(AppConstants.offlineSession, enabled);
+    await sharedPreferences.setBool(
+      AppConstants.offlineSession,
+      enabled && supportsOfflineMode,
+    );
   }
 
   Future<bool> isApiServerReachable() async {
@@ -119,6 +128,9 @@ class ApiClient extends GetxService {
     Map<String, String>? headers,
     bool sensitive = false,
   }) async {
+    // Offline sessions must never contact the backend; repositories should
+    // serve any available synchronized snapshot from local storage instead.
+    if (isOfflineSession) return _offlineSessionResponse();
     if (await ApiChecker.isVpnActive()) {
       return const Response(statusCode: -1, statusText: 'you are using vpn');
     } else {

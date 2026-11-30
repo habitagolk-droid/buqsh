@@ -119,11 +119,7 @@ class CashierAuthRepo {
         : 'Bearer ${token ?? ''}';
     return apiClient.postData(
       AppConstants.cashierRefundUri,
-      {
-        'receipt_number': receiptNumber,
-        'amount': amount,
-        'reason': reason,
-      },
+      {'receipt_number': receiptNumber, 'amount': amount, 'reason': reason},
       headers: {'Authorization': authorization},
       sensitive: true,
     );
@@ -189,6 +185,9 @@ class CashierAuthRepo {
     await prefs.setString(AppConstants.activeRoleKey, UserRole.cashier.name);
   }
 
+  Future<void> clearOtherRolesFcmTokens() =>
+      FcmService.clearOtherRoles(UserRole.cashier);
+
   /// يُرسل FCM token للكاشير إلى السيرفر عبر PUT /api/v1/cashier/update-fcm-token
   Future<bool> updateFcmToken(String authToken) async {
     try {
@@ -239,7 +238,8 @@ class CashierAuthRepo {
   Future<void> removeToken() async {
     await FcmService.clearForRole(
       UserRole.cashier,
-      authToken: await getToken() ?? await TokenStorage.getAuthToken(UserRole.cashier),
+      authToken:
+          await getToken() ?? await TokenStorage.getAuthToken(UserRole.cashier),
     );
     await TokenStorage.clearRole(UserRole.cashier);
     final prefs = await SharedPreferences.getInstance();

@@ -120,92 +120,128 @@ class MultiWalletCardsWidget extends StatelessWidget {
           );
         }
 
-            final List<WalletModel> wallets = walletController.wallets;
-            final WalletModel? selected =
-                walletController.selectedWallet ??
-                (wallets.isNotEmpty ? wallets.first : null);
+        final List<WalletModel> wallets = walletController.wallets;
+        final WalletModel? selected =
+            walletController.selectedWallet ??
+            (wallets.isNotEmpty ? wallets.first : null);
 
-            return JaibWalletCarousel(
+        return Column(
+          children: [
+            if (walletController.isShowingOfflineSnapshot)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Dimensions.paddingSizeDefault,
+                  vertical: Dimensions.paddingSizeSmall,
+                ),
+                child: Text(
+                  'offline_snapshot_last_synced'.trParams({
+                    'time':
+                        walletController.snapshotSyncedAtUtc
+                            ?.toLocal()
+                            .toString()
+                            .substring(0, 16) ??
+                        '—',
+                  }),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            JaibWalletCarousel(
               wallets: wallets,
               selected: selected,
               onSelect: walletController.selectWallet,
-            );
+            ),
+          ],
+        );
 
-            return Container(
-              margin: const EdgeInsets.symmetric(
-                horizontal: Dimensions.paddingSizeDefault,
-                vertical: Dimensions.paddingSizeSmall,
+        return Container(
+          margin: const EdgeInsets.symmetric(
+            horizontal: Dimensions.paddingSizeDefault,
+            vertical: Dimensions.paddingSizeSmall,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Dimensions.radiusSizeLarge),
+            color: Theme.of(context).cardColor,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.06),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
               ),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Dimensions.radiusSizeLarge),
-                color: Theme.of(context).cardColor,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // كرت الرصيد الرئيسي للمحفظة المختارة
-                  Padding(
-                    padding: const EdgeInsets.all(
-                      Dimensions.paddingSizeDefault,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // كرت الرصيد الرئيسي للمحفظة المختارة
+              Padding(
+                padding: const EdgeInsets.all(Dimensions.paddingSizeDefault),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    'available_balance'.tr,
+                              Text(
+                                'available_balance'.tr,
+                                style: rubikMedium.copyWith(
+                                  color: ColorResources.getBalanceTextColor(),
+                                  fontSize: Dimensions.fontSizeSmall,
+                                ),
+                              ),
+                              if (selected != null && selected.isDefault) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      context,
+                                    ).primaryColor.withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    'default_wallet'.tr,
                                     style: rubikMedium.copyWith(
-                                      color:
-                                          ColorResources.getBalanceTextColor(),
-                                      fontSize: Dimensions.fontSizeSmall,
+                                      fontSize: Dimensions.fontSizeExtraSmall,
+                                      color: Theme.of(context).primaryColor,
                                     ),
                                   ),
-                                  if (selected != null &&
-                                      selected.isDefault) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(
-                                          context,
-                                        ).primaryColor.withOpacity(0.12),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        'default_wallet'.tr,
-                                        style: rubikMedium.copyWith(
-                                          fontSize:
-                                              Dimensions.fontSizeExtraSmall,
-                                          color: Theme.of(context).primaryColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          if (selected != null)
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                '${selected.currencySymbol} ${_formatBalance(selected.currentBalance)}',
+                                style: rubikBold.copyWith(
+                                  fontSize: Dimensions.fontSizeOverLarge,
+                                  color: Theme.of(
+                                    context,
+                                  ).textTheme.titleLarge?.color,
+                                ),
                               ),
-                              const SizedBox(height: 6),
-                              if (selected != null)
-                                FittedBox(
+                            )
+                          else
+                            GetBuilder<ProfileController>(
+                              builder: (profileController) {
+                                final bal =
+                                    profileController.userInfo?.balance ?? 0.0;
+                                return FittedBox(
                                   fit: BoxFit.scaleDown,
                                   alignment: AlignmentDirectional.centerStart,
                                   child: Text(
-                                    '${selected.currencySymbol} ${_formatBalance(selected.currentBalance)}',
+                                    PriceConverterHelper.convertPrice(bal),
                                     style: rubikBold.copyWith(
                                       fontSize: Dimensions.fontSizeOverLarge,
                                       color: Theme.of(
@@ -213,149 +249,128 @@ class MultiWalletCardsWidget extends StatelessWidget {
                                       ).textTheme.titleLarge?.color,
                                     ),
                                   ),
-                                )
-                              else
-                                GetBuilder<ProfileController>(
-                                  builder: (profileController) {
-                                    final bal =
-                                        profileController.userInfo?.balance ??
-                                        0.0;
-                                    return FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      child: Text(
-                                        PriceConverterHelper.convertPrice(bal),
-                                        style: rubikBold.copyWith(
-                                          fontSize:
-                                              Dimensions.fontSizeOverLarge,
-                                          color: Theme.of(
-                                            context,
-                                          ).textTheme.titleLarge?.color,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              const SizedBox(height: 2),
-                              if (selected != null)
-                                Text(
-                                  selected.currencyName,
-                                  style: rubikMedium.copyWith(
-                                    fontSize: Dimensions.fontSizeSmall,
-                                    color: ColorResources.getHintColor(),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // أيقونة شارة العملة
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).secondaryHeaderColor.withOpacity(0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            selected?.currencySymbol ?? '﷼',
-                            style: rubikBold.copyWith(
-                              fontSize: 22,
-                              color: Theme.of(context).primaryColor,
+                                );
+                              },
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // شريط التبديل بين المحافظ الثلاث (YER, USD, SAR)
-                  if (wallets.isNotEmpty) ...[
-                    const Divider(height: 1, thickness: 0.6),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Dimensions.paddingSizeSmall,
-                        vertical: 8,
+                          const SizedBox(height: 2),
+                          if (selected != null)
+                            Text(
+                              selected.currencyName,
+                              style: rubikMedium.copyWith(
+                                fontSize: Dimensions.fontSizeSmall,
+                                color: ColorResources.getHintColor(),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
                       ),
-                      child: Row(
-                        children: wallets.map((wallet) {
-                          final bool isSelected =
-                              selected?.currencyCode == wallet.currencyCode;
-                          return Expanded(
-                            child: Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? Theme.of(
-                                        context,
-                                      ).primaryColor.withOpacity(0.1)
-                                    : Theme.of(context).scaffoldBackgroundColor
-                                          .withOpacity(0.6),
-                                borderRadius: BorderRadius.circular(
-                                  Dimensions.radiusSizeDefault,
-                                ),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? Theme.of(context).primaryColor
-                                      : Colors.transparent,
-                                  width: 1.2,
-                                ),
-                              ),
-                              child: CustomInkWellWidget(
-                                onTap: () =>
-                                    walletController.selectWallet(wallet),
-                                radius: Dimensions.radiusSizeDefault,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                    horizontal: 4,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        wallet.currencyCode,
-                                        style: rubikSemiBold.copyWith(
-                                          fontSize: Dimensions.fontSizeDefault,
-                                          color: isSelected
-                                              ? Theme.of(context).primaryColor
-                                              : Theme.of(
-                                                  context,
-                                                ).textTheme.titleMedium?.color,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          _formatBalance(wallet.currentBalance),
-                                          maxLines: 1,
-                                          style: rubikMedium.copyWith(
-                                            fontSize: Dimensions.fontSizeSmall,
-                                            color: isSelected
-                                                ? Theme.of(context).primaryColor
-                                                : ColorResources.getHintColor(),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
+                    ),
+                    const SizedBox(width: 8),
+                    // أيقونة شارة العملة
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).secondaryHeaderColor.withOpacity(0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        selected?.currencySymbol ?? '﷼',
+                        style: rubikBold.copyWith(
+                          fontSize: 22,
+                          color: Theme.of(context).primaryColor,
+                        ),
                       ),
                     ),
                   ],
-                ],
+                ),
               ),
-            );
-          },
+
+              // شريط التبديل بين المحافظ الثلاث (YER, USD, SAR)
+              if (wallets.isNotEmpty) ...[
+                const Divider(height: 1, thickness: 0.6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Dimensions.paddingSizeSmall,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: wallets.map((wallet) {
+                      final bool isSelected =
+                          selected?.currencyCode == wallet.currencyCode;
+                      return Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? Theme.of(
+                                    context,
+                                  ).primaryColor.withOpacity(0.1)
+                                : Theme.of(
+                                    context,
+                                  ).scaffoldBackgroundColor.withOpacity(0.6),
+                            borderRadius: BorderRadius.circular(
+                              Dimensions.radiusSizeDefault,
+                            ),
+                            border: Border.all(
+                              color: isSelected
+                                  ? Theme.of(context).primaryColor
+                                  : Colors.transparent,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: CustomInkWellWidget(
+                            onTap: () => walletController.selectWallet(wallet),
+                            radius: Dimensions.radiusSizeDefault,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 4,
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    wallet.currencyCode,
+                                    style: rubikSemiBold.copyWith(
+                                      fontSize: Dimensions.fontSizeDefault,
+                                      color: isSelected
+                                          ? Theme.of(context).primaryColor
+                                          : Theme.of(
+                                              context,
+                                            ).textTheme.titleMedium?.color,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      _formatBalance(wallet.currentBalance),
+                                      maxLines: 1,
+                                      style: rubikMedium.copyWith(
+                                        fontSize: Dimensions.fontSizeSmall,
+                                        color: isSelected
+                                            ? Theme.of(context).primaryColor
+                                            : ColorResources.getHintColor(),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ],
+          ),
         );
+      },
+    );
   }
 
   Widget _buildCashierSessionCard(
@@ -522,7 +537,9 @@ class MultiWalletCardsWidget extends StatelessWidget {
             Expanded(
               child: Text(
                 controller.errorMessage ?? 'failed_to_fetch_wallets'.tr,
-                style: rubikRegular.copyWith(color: Theme.of(context).colorScheme.error),
+                style: rubikRegular.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
             ),
             IconButton(
@@ -577,7 +594,9 @@ class MultiWalletCardsWidget extends StatelessWidget {
                           '${selected.currencySymbol} ${_formatBalance(selected.currentBalance)}',
                           style: rubikBold.copyWith(
                             fontSize: Dimensions.fontSizeOverLarge,
-                            color: Theme.of(context).textTheme.titleLarge?.color,
+                            color: Theme.of(
+                              context,
+                            ).textTheme.titleLarge?.color,
                           ),
                         ),
                       ),
@@ -595,7 +614,9 @@ class MultiWalletCardsWidget extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).secondaryHeaderColor.withOpacity(0.15),
+                    color: Theme.of(
+                      context,
+                    ).secondaryHeaderColor.withOpacity(0.15),
                     shape: BoxShape.circle,
                   ),
                   child: Text(
@@ -624,10 +645,16 @@ class MultiWalletCardsWidget extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isSelected
                           ? Theme.of(context).primaryColor.withOpacity(0.1)
-                          : Theme.of(context).scaffoldBackgroundColor.withOpacity(0.6),
-                      borderRadius: BorderRadius.circular(Dimensions.radiusSizeDefault),
+                          : Theme.of(
+                              context,
+                            ).scaffoldBackgroundColor.withOpacity(0.6),
+                      borderRadius: BorderRadius.circular(
+                        Dimensions.radiusSizeDefault,
+                      ),
                       border: Border.all(
-                        color: isSelected ? Theme.of(context).primaryColor : Colors.transparent,
+                        color: isSelected
+                            ? Theme.of(context).primaryColor
+                            : Colors.transparent,
                         width: 1.2,
                       ),
                     ),
@@ -635,7 +662,10 @@ class MultiWalletCardsWidget extends StatelessWidget {
                       onTap: () => controller.selectCashierWallet(wallet),
                       radius: Dimensions.radiusSizeDefault,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 4,
+                        ),
                         child: Column(
                           children: [
                             Text(
@@ -644,7 +674,9 @@ class MultiWalletCardsWidget extends StatelessWidget {
                                 fontSize: Dimensions.fontSizeDefault,
                                 color: isSelected
                                     ? Theme.of(context).primaryColor
-                                    : Theme.of(context).textTheme.titleMedium?.color,
+                                    : Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium?.color,
                               ),
                             ),
                             const SizedBox(height: 3),

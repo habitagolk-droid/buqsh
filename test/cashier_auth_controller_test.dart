@@ -5,9 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:six_cash/features/pos/auth/cashier_auth_controller.dart';
 import 'package:six_cash/features/pos/auth/cashier_auth_repo.dart';
-import 'package:six_cash/features/pos/controllers/cashier_wallet_controller.dart';
 import 'package:six_cash/features/pos/screens/cashier_login_screen.dart';
-import 'package:six_cash/features/wallet/widgets/multi_wallet_cards_widget.dart';
+import 'package:six_cash/features/pos/screens/cashier_profile_screen.dart';
 import 'package:six_cash/helper/route_helper.dart';
 
 void main() {
@@ -24,9 +23,13 @@ void main() {
   });
 
   Future<CashierAuthController> createController(WidgetTester tester) async {
-    Get.put(CashierWalletController(authRepo: repo));
     final controller = Get.put(
-      CashierAuthController(authRepo: repo),
+      CashierAuthController(
+        authRepo: repo,
+        onLoginSuccess: () {
+          Get.offAllNamed(RouteHelper.navbar);
+        },
+      ),
       permanent: true,
     );
     await tester.pumpWidget(
@@ -36,7 +39,7 @@ void main() {
           GetPage(name: RouteHelper.cashierLogin, page: () => const SizedBox()),
           GetPage(
             name: RouteHelper.navbar,
-            page: () => const Scaffold(body: MultiWalletCardsWidget()),
+            page: () => const CashierProfileScreen(),
           ),
         ],
       ),
@@ -133,7 +136,7 @@ void main() {
     expect(controller.sessionInfo?.displayFields.single.value, 'West');
   });
 
-  testWidgets('cashier session card shows an empty state without details', (
+  testWidgets('cashier profile shows an empty state without details', (
     tester,
   ) async {
     final controller = await createController(tester);
@@ -143,7 +146,7 @@ void main() {
     expect(find.text('cashier_session_no_details'.tr), findsOneWidget);
   });
 
-  testWidgets('cashier session card shows details and retries after errors', (
+  testWidgets('cashier profile shows details and retries after errors', (
     tester,
   ) async {
     repo.infoResponse = const Response(
@@ -178,7 +181,7 @@ void main() {
     expect(controller.sessionInfoError, isNull);
   });
 
-  testWidgets('cashier session card shows loading indicator while retrying', (
+  testWidgets('cashier profile shows loading indicator while retrying', (
     tester,
   ) async {
     final controller = await createController(tester);
@@ -189,7 +192,10 @@ void main() {
     repo.infoCompleter = completer;
     final retry = controller.retrySessionInfo();
     await tester.pump();
+    await tester.pump();
 
+    expect(controller.isSessionInfoLoading, isTrue);
+    expect(find.byType(CashierProfileScreen), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     completer.complete(
@@ -381,6 +387,9 @@ class _FakeCashierAuthRepo implements CashierAuthRepo {
 
   @override
   Future<bool> updateFcmToken(String authToken) async => true;
+
+  @override
+  Future<void> clearOtherRolesFcmTokens() async {}
 
   @override
   Future<Response> getCashierWallets(String token) async =>
